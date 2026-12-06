@@ -1,3 +1,4 @@
+import { SHORT_LINK_HOST } from "../designer/slug";
 import "./stats.css";
 import type { Link, LinkStats } from "../../shared/contract";
 import { api } from "../shared/api";
@@ -25,7 +26,9 @@ import {
 // The DOM half of the stats page: fetches, events and swapping in the markup
 // that view.ts renders. All decisions about what to show live in view.ts.
 
-const host = window.location.host;
+// The short-link host, not the host this page happens to be served from: the
+// links are only ever scanned at their published address.
+const host = SHORT_LINK_HOST;
 const root = appRoot();
 root.innerHTML = renderShell(host);
 

@@ -36,8 +36,7 @@ between a random and a custom slug where the fixed slug is shown here.*
 ![The statistics page: headline numbers, a bar chart of scans per day and four breakdown tables](docs/screenshots/stats.png)
 
 *Statistics for one link over the last 30 days. The screenshots show demo data
-on a local instance; this page prints the host it is served from, which is why
-it reads `localhost` here and `q.dekshanaghy.com` in production.*
+on a local instance.*
 
 ## Why it is built this way
 
