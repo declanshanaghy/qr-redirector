@@ -1,19 +1,150 @@
-import "../shared/base.css";
-import { adminPaths } from "../../shared/contract";
+import "./stats.css";
+import type { Link, LinkStats } from "../../shared/contract";
+import { api } from "../shared/api";
 import { appRoot, linkIdFromLocation } from "../shared/page";
+import {
+  errorMessage,
+  isNotFound,
+  MISSING_LINK_MESSAGE,
+  notFoundMessage,
+  parseViewState,
+  renderControls,
+  renderLinkHeader,
+  renderLoading,
+  renderMessage,
+  renderPlainHeader,
+  renderShell,
+  renderStats,
+  toStatsQuery,
+  type ViewState,
+  viewSearch,
+  withBotsIncluded,
+  withDays,
+} from "./view";
 
-// Placeholder page: the per-link stats view replaces it.
+// The DOM half of the stats page: fetches, events and swapping in the markup
+// that view.ts renders. All decisions about what to show live in view.ts.
+
+const host = window.location.host;
 const root = appRoot();
+root.innerHTML = renderShell(host);
+
+function region(id: string): HTMLElement {
+  const element = document.getElementById(id);
+  if (!element) throw new Error(`Missing #${id} element.`);
+  return element;
+}
+
+const headerRegion = region("link-header");
+const controlsRegion = region("controls");
+const statsRegion = region("stats");
+
 const linkId = linkIdFromLocation();
+let view: ViewState = parseViewState(window.location.search);
+let link: Link | null = null;
+/** Guards against a slow response overwriting a newer one. */
+let latestRequest = 0;
 
-const heading = document.createElement("h1");
-heading.textContent = linkId === null ? "Stats" : `Stats for link ${linkId}`;
+function showStats(stats: LinkStats): void {
+  statsRegion.innerHTML = renderStats(stats, { now: Date.now() });
+}
 
-const note = document.createElement("p");
-note.textContent = "The stats view is not built yet.";
+function showControls(): void {
+  const focused = document.activeElement;
+  const focusKey =
+    focused instanceof HTMLElement && controlsRegion.contains(focused)
+      ? (focused.dataset.days ?? focused.id)
+      : null;
+  controlsRegion.innerHTML = renderControls(view);
+  if (focusKey === null) return;
+  const next =
+    controlsRegion.querySelector<HTMLElement>(`[data-days="${CSS.escape(focusKey)}"]`) ??
+    document.getElementById(focusKey);
+  next?.focus();
+}
 
-const back = document.createElement("a");
-back.href = adminPaths.designer();
-back.textContent = "Back to links";
+async function loadStats(id: number): Promise<void> {
+  const request = ++latestRequest;
+  // Keep the previous numbers on screen, dimmed, until the new ones arrive.
+  statsRegion.classList.add("is-loading");
+  if (statsRegion.childElementCount === 0) statsRegion.innerHTML = renderLoading();
+  try {
+    const { stats } = await api.getStats(id, toStatsQuery(view));
+    if (request !== latestRequest) return;
+    showStats(stats);
+  } catch (error) {
+    if (request !== latestRequest) return;
+    statsRegion.innerHTML = renderMessage(errorMessage(error, "the stats"), "error");
+  } finally {
+    if (request === latestRequest) statsRegion.classList.remove("is-loading");
+  }
+}
 
-root.append(heading, note, back);
+async function loadPage(id: number): Promise<void> {
+  headerRegion.innerHTML = renderPlainHeader();
+  controlsRegion.innerHTML = "";
+  statsRegion.innerHTML = renderLoading();
+  try {
+    link = (await api.getLink(id)).link;
+  } catch (error) {
+    link = null;
+    statsRegion.innerHTML = isNotFound(error)
+      ? renderMessage(notFoundMessage(id))
+      : renderMessage(errorMessage(error, "this link"), "error");
+    return;
+  }
+  document.title = `Stats for ${link.slug}: QR Redirector`;
+  headerRegion.innerHTML = renderLinkHeader(link, host);
+  showControls();
+  statsRegion.innerHTML = "";
+  await loadStats(id);
+}
+
+function applyView(next: ViewState): void {
+  if (linkId === null || link === null) return;
+  if (next.days === view.days && next.excludeBots === view.excludeBots) return;
+  view = next;
+  window.history.replaceState(null, "", viewSearch(linkId, view));
+  showControls();
+  void loadStats(linkId);
+}
+
+root.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const daysButton = target?.closest<HTMLElement>("[data-days]");
+  if (daysButton) {
+    applyView(withDays(view, Number(daysButton.dataset.days)));
+    return;
+  }
+  if (target?.closest('[data-action="retry"]') && linkId !== null) {
+    void (link === null ? loadPage(linkId) : loadStats(linkId));
+  }
+});
+
+root.addEventListener("change", (event) => {
+  if (event.target instanceof HTMLInputElement && event.target.id === "include-bots") {
+    applyView(withBotsIncluded(view, event.target.checked));
+  }
+});
+
+// The readout under the chart names the bar under the pointer (or the finger).
+function setReadout(slot: Element | null): void {
+  const readout = statsRegion.querySelector<HTMLElement>(".chart-readout");
+  if (!readout) return;
+  readout.textContent = slot?.getAttribute("data-readout") ?? readout.dataset.default ?? "";
+  readout.classList.toggle("is-active", slot !== null);
+}
+
+statsRegion.addEventListener("pointerover", (event) => {
+  const slot = event.target instanceof Element ? event.target.closest(".chart-slot") : null;
+  if (slot) setReadout(slot);
+});
+
+statsRegion.addEventListener("pointerleave", () => setReadout(null));
+
+if (linkId === null) {
+  headerRegion.innerHTML = renderPlainHeader();
+  statsRegion.innerHTML = renderMessage(MISSING_LINK_MESSAGE);
+} else {
+  void loadPage(linkId);
+}
