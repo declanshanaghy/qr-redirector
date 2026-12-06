@@ -1,25 +1,63 @@
-import "../shared/base.css";
-import QRCodeStyling from "qr-code-styling";
-import { appRoot } from "../shared/page";
+import "@fontsource/inter/latin-400.css";
+import "@fontsource/inter/latin-500.css";
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/space-grotesk/latin-500.css";
+import "@fontsource/space-grotesk/latin-600.css";
+import "./designer.css";
+import { adminPaths } from "../../shared/contract";
+import { appRoot, linkIdFromLocation } from "../shared/page";
+import { h } from "./dom";
+import { renderEditor } from "./editor";
+import { NEW_LINK_HREF, renderList } from "./list";
+import { SHORT_LINK_HOST } from "./slug";
 
-// Placeholder page: the link list, the form and the designer replace it. It
-// renders one code so the build proves the QR library bundles for the browser.
+// One static page, three views: the link list (/admin/), a new link
+// (/admin/#new) and an existing link (/admin/?link=<id>).
+
 const root = appRoot();
+const view = h("main", { class: "view" });
 
-const heading = document.createElement("h1");
-heading.textContent = "QR Redirector";
+root.replaceChildren(
+  h(
+    "header",
+    { class: "site-header" },
+    h(
+      "div",
+      { class: "site-header-inner" },
+      h("div", { class: "brand" }, "QR Redirector"),
+      h(
+        "nav",
+        { "aria-label": "Main" },
+        h("a", { href: adminPaths.designer(), "data-nav": "links" }, "Links"),
+        h("a", { href: NEW_LINK_HREF, "data-nav": "new" }, "New link"),
+      ),
+      h("div", { class: "host" }, SHORT_LINK_HOST),
+    ),
+  ),
+  view,
+);
 
-const note = document.createElement("p");
-note.textContent = "The link list and designer are not built yet.";
+function markNav(current: "links" | "new"): void {
+  for (const item of root.querySelectorAll<HTMLElement>("[data-nav]")) {
+    if (item.dataset.nav === current) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  }
+}
 
-const preview = document.createElement("div");
-preview.id = "preview";
+function route(): void {
+  const linkId = linkIdFromLocation();
+  if (linkId !== null) {
+    markNav("links");
+    void renderEditor(view, linkId);
+  } else if (window.location.hash === "#new") {
+    markNav("new");
+    void renderEditor(view, null);
+  } else {
+    markNav("links");
+    document.title = "Links: QR Redirector";
+    renderList(view);
+  }
+}
 
-root.append(heading, note, preview);
-
-new QRCodeStyling({
-  width: 240,
-  height: 240,
-  type: "svg",
-  data: window.location.origin,
-}).append(preview);
+window.addEventListener("hashchange", route);
+route();

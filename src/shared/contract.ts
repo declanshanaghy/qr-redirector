@@ -193,7 +193,7 @@ export type DotType = (typeof DOT_TYPES)[number];
 export const CORNER_SQUARE_TYPES = ["square", "dot", "extra-rounded"] as const;
 export type CornerSquareType = (typeof CORNER_SQUARE_TYPES)[number];
 
-export const CORNER_DOT_TYPES = ["square", "dot"] as const;
+export const CORNER_DOT_TYPES = ["square", "dot", "rounded"] as const;
 export type CornerDotType = (typeof CORNER_DOT_TYPES)[number];
 
 export const ERROR_CORRECTION_LEVELS = ["L", "M", "Q", "H"] as const;
@@ -275,7 +275,8 @@ export const DEFAULT_DESIGN_OPTIONS: DesignOptions = {
   errorCorrection: "M",
   margin: 16,
   logo: { scale: 0.3, margin: 4, hideBackgroundDots: true },
-  frame: { style: "none", caption: "", color: "#000000", textColor: "#ffffff" },
+  // The caption is Irish for "follow the path".
+  frame: { style: "none", caption: "Lean an cosán", color: "#000000", textColor: "#ffffff" },
 };
 
 /** A logo in transit: JSON cannot carry bytes, so they travel as base64. */
