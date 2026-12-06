@@ -38,12 +38,12 @@ import {
   setGradientEnd,
 } from "./design";
 import { errorMessage, h, show } from "./dom";
+import { type ExportKind, exportRequest } from "./export";
 import { effectiveErrorCorrection } from "./qr-options";
 import {
   canDecodeImage,
-  downloadBlob,
-  PNG_TARGET_WIDTH,
-  pngBlob,
+  downloadExport,
+  drawableDesign,
   renderComposedSvg,
   svgBlob,
 } from "./render";
@@ -509,21 +509,10 @@ function buildEditor(root: HTMLElement, existing: Link | null, initial: Editable
     rendering = false;
   };
 
-  const exportAs = async (kind: "svg" | "png") => {
+  const exportAs = async (kind: ExportKind) => {
     show(exportStatus, false);
     try {
-      const slug = currentSlug();
-      if (kind === "svg") {
-        downloadBlob(svgBlob(await renderComposedSvg({ design, slug, logo })), `qr-${slug}.svg`);
-      } else {
-        const composed = await renderComposedSvg({
-          design,
-          slug,
-          logo,
-          targetWidth: PNG_TARGET_WIDTH,
-        });
-        downloadBlob(await pngBlob(composed), `qr-${slug}.png`);
-      }
+      await downloadExport(exportRequest({ design, slug: currentSlug(), logo }, kind));
     } catch (error) {
       exportStatus.textContent = `Could not export: ${errorMessage(error)}`;
       show(exportStatus, true);
@@ -618,13 +607,8 @@ export async function renderEditor(root: HTMLElement, linkId: number | null): Pr
   root.replaceChildren(h("div", { class: "page" }, h("p", { class: "muted" }, "Loading link…")));
   try {
     const [{ link }, { design }] = await Promise.all([api.getLink(linkId), api.getDesign(linkId)]);
-    const editable = deserializeDesign(design);
-    if (editable.logo && !(await canDecodeImage(logoDataUrl(editable.logo)))) {
-      // An undecodable logo would stall the QR renderer; open without it.
-      editable.logo = null;
-      editable.options = applyLogoRule(editable.options, false);
-    }
-    buildEditor(root, link, editable);
+    // An undecodable logo would stall the QR renderer; open without it.
+    buildEditor(root, link, await drawableDesign(deserializeDesign(design)));
   } catch (error) {
     root.replaceChildren(
       h(

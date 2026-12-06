@@ -1,6 +1,8 @@
 import { adminPaths, type LinkSummary } from "../../shared/contract";
 import { api } from "../shared/api";
-import { errorMessage, h } from "./dom";
+import { errorMessage, h, show } from "./dom";
+import { savedDesignExport } from "./export";
+import { downloadExport, drawableDesign } from "./render";
 import { shortLink, shortUrl } from "./slug";
 
 export const NEW_LINK_HREF = `${adminPaths.designer()}#new`;
@@ -55,7 +57,43 @@ function confirmDelete(link: LinkSummary): Promise<boolean> {
   });
 }
 
+/**
+ * Downloads the link's code as the designer would export it: its saved design,
+ * or the starting design when it was never styled, as a print-sized PNG.
+ */
+async function downloadCode(link: LinkSummary): Promise<void> {
+  const request = savedDesignExport(link.slug, (await api.getDesign(link.id)).design, "png");
+  const { options, logo } = await drawableDesign({ options: request.design, logo: request.logo });
+  await downloadExport({ ...request, design: options, logo });
+}
+
 function linkRow(link: LinkSummary, onDeleted: () => void): HTMLElement {
+  const download = h(
+    "button",
+    {
+      type: "button",
+      class: "text-button",
+      title: `Download the QR code for ${shortLink(link.slug)} as a PNG`,
+    },
+    "Download",
+  );
+  const downloadProblem = h("div", { class: "field-error row-error", role: "alert", hidden: true });
+  download.addEventListener("click", async () => {
+    download.disabled = true;
+    download.setAttribute("aria-busy", "true");
+    download.textContent = "Preparing…";
+    show(downloadProblem, false);
+    try {
+      await downloadCode(link);
+    } catch (error) {
+      downloadProblem.textContent = `Could not download the code: ${errorMessage(error)}`;
+      show(downloadProblem, true);
+    } finally {
+      download.textContent = "Download";
+      download.removeAttribute("aria-busy");
+      download.disabled = false;
+    }
+  });
   const remove = h("button", { type: "button", class: "text-button text-danger" }, "Delete");
   remove.addEventListener("click", async () => {
     if (await confirmDelete(link)) onDeleted();
@@ -89,7 +127,9 @@ function linkRow(link: LinkSummary, onDeleted: () => void): HTMLElement {
       { class: "row-actions" },
       h("a", { href: adminPaths.designer(link.id), class: "text-button" }, "Edit"),
       h("a", { href: adminPaths.stats(link.id), class: "text-button" }, "Stats"),
+      download,
       remove,
+      downloadProblem,
     ),
   );
 }

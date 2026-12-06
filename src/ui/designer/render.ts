@@ -1,25 +1,21 @@
 import interUrl from "@fontsource/inter/files/inter-latin-500-normal.woff2?url";
 import groteskUrl from "@fontsource/space-grotesk/files/space-grotesk-latin-600-normal.woff2?url";
 import QRCodeStyling from "qr-code-styling";
-import type { DesignOptions, LogoPayload } from "../../shared/contract";
 import {
   CAPTION_FONT_FAMILY,
   CAPTION_FONT_WEIGHT,
   type ComposedSvg,
-  composeSvg,
   fontFaceCss,
   LINK_FONT_FAMILY,
   LINK_FONT_WEIGHT,
 } from "./compose";
-import { bytesToBase64, logoDataUrl } from "./design";
+import { applyLogoRule, bytesToBase64, type EditableDesign, logoDataUrl } from "./design";
+import { composeExport, type ExportRequest, type ExportSource } from "./export";
 import { effectiveErrorCorrection, qrRenderOptions } from "./qr-options";
 import { shortUrl } from "./slug";
 
 // The browser half of rendering: running the QR library, embedding the fonts,
 // rasterising and downloading. The composition itself is in compose.ts.
-
-/** Width the PNG export aims for: 8 inches at 300 dpi. */
-export const PNG_TARGET_WIDTH = 2400;
 
 async function fontDataUrl(url: string): Promise<string> {
   const response = await fetch(url);
@@ -59,10 +55,17 @@ export function canDecodeImage(src: string): Promise<boolean> {
   });
 }
 
-export interface RenderInput {
-  design: DesignOptions;
-  slug: string;
-  logo: LogoPayload | null;
+/**
+ * A design the QR library can draw. It waits forever on a logo the browser
+ * cannot decode, so such a logo is left out, along with the error correction
+ * it called for.
+ */
+export async function drawableDesign(design: EditableDesign): Promise<EditableDesign> {
+  if (design.logo === null || (await canDecodeImage(logoDataUrl(design.logo)))) return design;
+  return { options: applyLogoRule(design.options, false), logo: null };
+}
+
+export interface RenderInput extends ExportSource {
   /** Aim for this output width, in pixels, at a whole number of pixels per unit. */
   targetWidth?: number;
 }
@@ -87,16 +90,16 @@ export async function renderComposedSvg(input: RenderInput): Promise<ComposedSvg
   const raw = await qr.getRawData("svg");
   if (!(raw instanceof Blob)) throw new Error("The QR code could not be drawn.");
 
-  const compose = {
-    qrSvg: await raw.text(),
-    moduleCount,
-    design: input.design,
-    slug: input.slug,
-    fontCss: await embeddedFontCss(),
-  };
-  const natural = composeSvg(compose);
-  if (input.targetWidth === undefined) return natural;
-  return composeSvg({ ...compose, pixelScale: Math.round(input.targetWidth / natural.width) });
+  return composeExport(
+    {
+      qrSvg: await raw.text(),
+      moduleCount,
+      design: input.design,
+      slug: input.slug,
+      fontCss: await embeddedFontCss(),
+    },
+    input.targetWidth,
+  );
 }
 
 export function svgBlob(composed: ComposedSvg): Blob {
@@ -137,4 +140,11 @@ export function downloadBlob(blob: Blob, filename: string): void {
   anchor.click();
   anchor.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Draws an export and hands it to the browser as a download. */
+export async function downloadExport(request: ExportRequest): Promise<void> {
+  const composed = await renderComposedSvg(request);
+  const blob = request.kind === "svg" ? svgBlob(composed) : await pngBlob(composed);
+  downloadBlob(blob, request.fileName);
 }

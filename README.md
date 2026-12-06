@@ -201,7 +201,9 @@ it, the frame, the caption and the short link printed underneath are composed
 around it as one SVG. The preview shows that SVG and both exports are made from
 it, so what is exported is what was previewed. The fonts are embedded in the
 SVG so the text survives being opened elsewhere or rasterised, and the PNG is
-sized for print.
+sized for print. Each row of the link list has a Download action that runs the
+same PNG export on the link's saved design, so a code can be fetched again
+without opening the designer and is the file the designer would export.
 
 A new link's random slug is generated in the browser so the preview already
 shows the real code; the API's unique constraint is what settles a collision.

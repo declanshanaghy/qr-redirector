@@ -564,6 +564,12 @@ p {
   border-radius: 6px;
 }
 
+/* A problem with one row's action, under its actions and free to wrap. */
+.row-error {
+  padding: 0 8px 4px;
+  white-space: normal;
+}
+
 .text-danger,
 .text-danger:hover {
   color: var(--danger);
@@ -647,6 +653,14 @@ p {
   }
 
   .row-actions .text-button:first-child {
+    padding-left: 0;
+  }
+
+  .row-actions {
+    white-space: normal;
+  }
+
+  .row-error {
     padding-left: 0;
   }
 }

@@ -45,6 +45,13 @@ import {
   setFrame,
   setGradientEnd,
 } from "../src/ui/designer/design";
+import {
+  composeExport,
+  exportFileName,
+  exportRequest,
+  PNG_TARGET_WIDTH,
+  savedDesignExport,
+} from "../src/ui/designer/export";
 import { MODULE_PIXELS, qrPixelSize, qrRenderOptions } from "../src/ui/designer/qr-options";
 import {
   DESTINATION_MESSAGE,
@@ -478,5 +485,80 @@ describe("composed SVG", () => {
     );
     const drawing = (svg: string) => svg.slice(svg.indexOf("<rect"));
     expect(drawing(large.svg)).toBe(drawing(base.svg));
+  });
+});
+
+describe("exports", () => {
+  const saved = (options: DesignOptions, logo: LogoPayload | null): Design => ({
+    linkId: 7,
+    options,
+    logo,
+    updatedAt: 1_700_000_000_000,
+  });
+
+  it("names the file after the slug and the format", () => {
+    expect(exportFileName("k7m2p", "png")).toBe("qr-k7m2p.png");
+    expect(exportFileName("spring-menu", "svg")).toBe("qr-spring-menu.svg");
+  });
+
+  it("sizes the PNG for print and leaves the SVG at its natural size", () => {
+    const source = { design: styledDesign(), slug: "k7m2p", logo: null };
+    expect(exportRequest(source, "png")).toEqual({
+      ...source,
+      kind: "png",
+      fileName: "qr-k7m2p.png",
+      targetWidth: PNG_TARGET_WIDTH,
+    });
+    expect(exportRequest(source, "svg")).toEqual({
+      ...source,
+      kind: "svg",
+      fileName: "qr-k7m2p.svg",
+    });
+  });
+
+  it("exports a link that was never styled with the starting design", () => {
+    expect(savedDesignExport("k7m2p", null, "png")).toEqual({
+      design: STARTING_DESIGN,
+      slug: "k7m2p",
+      logo: null,
+      kind: "png",
+      fileName: "qr-k7m2p.png",
+      targetWidth: PNG_TARGET_WIDTH,
+    });
+  });
+
+  it("exports a saved design with its logo, as the designer would after loading it", () => {
+    const withLogo = saved(styledDesign(), LOGO);
+    const request = savedDesignExport("spring-menu", withLogo, "png");
+    expect(request.design).toEqual(applyLogoRule(styledDesign(), true));
+    expect(request.design.errorCorrection).toBe(LOGO_ERROR_CORRECTION_LEVEL);
+    expect(request.logo).toEqual(LOGO);
+    expect(request.fileName).toBe("qr-spring-menu.png");
+    // The same request the designer builds from the design it loaded.
+    const loaded = deserializeDesign(withLogo);
+    expect(request).toEqual(
+      exportRequest({ design: loaded.options, slug: "spring-menu", logo: loaded.logo }, "png"),
+    );
+
+    const plain = savedDesignExport("spring-menu", saved(styledDesign(), null), "png");
+    expect(plain.design).toEqual(styledDesign());
+    expect(plain.logo).toBeNull();
+  });
+
+  it("composes the export at a whole number of pixels per unit near the target width", () => {
+    const { design, slug, targetWidth } = savedDesignExport("k7m2p", null, "png");
+    const input = { qrSvg: QR_SVG, moduleCount: MODULE_COUNT, design, slug };
+    const natural = composeExport(input);
+    expect(natural).toEqual(compose(input));
+
+    const png = composeExport(input, targetWidth);
+    const scale = Math.round(PNG_TARGET_WIDTH / natural.width);
+    expect(png).toEqual(compose({ ...input, pixelScale: scale }));
+    expect(png.pixelWidth).toBe(natural.width * scale);
+    expect(Math.abs(png.pixelWidth - PNG_TARGET_WIDTH)).toBeLessThanOrEqual(natural.width / 2);
+    // The short link is part of the drawing, and the drawing is the natural one.
+    expect(png.svg).toContain(`>${shortLink("k7m2p")}</text>`);
+    const drawing = (svg: string) => svg.slice(svg.indexOf("<rect"));
+    expect(drawing(png.svg)).toBe(drawing(natural.svg));
   });
 });
