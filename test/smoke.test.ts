@@ -10,11 +10,11 @@ import {
 } from "../src/shared/contract";
 
 describe("worker", () => {
-  it("answers API requests with the error envelope", async () => {
+  it("answers API requests", async () => {
     const response = await SELF.fetch("https://example.com/api/links");
-    expect(response.status).toBe(501);
-    const body = await response.json<ApiErrorBody>();
-    expect(body.error.code).toBe("not_implemented");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(await response.json()).toEqual({ links: [] });
   });
 
   it("returns the envelope for unknown API routes", async () => {

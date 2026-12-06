@@ -26,7 +26,8 @@
   ],
   "vars": {
     // Cloudflare Access settings used to verify the Cf-Access-Jwt-Assertion
-    // header. Empty until the Access application exists.
+    // header. Empty until the Access application exists; while either is
+    // empty the Worker refuses every /admin and /api request.
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": ""
   }

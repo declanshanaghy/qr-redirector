@@ -20,7 +20,10 @@ their codes and shows the scan statistics.
   operating system and referrer host, plus a flag for crawlers and link-preview
   fetchers so the statistics can leave them out.
 - **The admin is protected twice.** Cloudflare Access gates the admin and API
-  paths at the edge, and the Worker verifies the Access token itself. To make
+  paths at the edge, and the Worker verifies the Access token itself: its
+  signature against the team's published keys, its audience and its expiry.
+  The check fails closed, so a Worker without its Access settings, or one that
+  cannot fetch the keys, refuses those paths rather than serving them. To make
   that second check cover the UI's files too, the Worker is configured to run
   before static-asset matching on those paths, and the UI build puts every
   file under the admin path.
@@ -109,6 +112,14 @@ npm run check
 D1. Apply the schema to it once with
 `npx wrangler d1 migrations apply DB --local`. Run `npm run dev:ui` alongside
 it to rebuild the UI on change.
+
+The Worker rejects every admin and API request it cannot verify, so local
+development needs an explicit opt-out: a gitignored `.dev.vars` file holding
+`ACCESS_DEV_BYPASS="insecure-local-dev"` together with empty
+`ACCESS_TEAM_DOMAIN=""` and `ACCESS_AUD=""`. The bypass is honoured only while
+both Access settings are empty and the variable is never part of the Wrangler
+config, so a deployed Worker configured for Access cannot be opened by it. The
+tests set the same three values in the Vitest config.
 
 ## Deploying
 
