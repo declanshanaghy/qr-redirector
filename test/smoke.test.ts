@@ -34,7 +34,7 @@ describe("worker", () => {
 
   it("routes public paths to the redirect handler", async () => {
     const response = await SELF.fetch("https://example.com/abc23", { redirect: "manual" });
-    expect(response.status).toBe(501);
+    expect(response.status).toBe(404);
   });
 });
 
