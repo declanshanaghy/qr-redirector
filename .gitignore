@@ -1,0 +1,11 @@
+.env
+.env.*
+.dev.vars
+tmp/
+node_modules/
+.wrangler/
+dist/
+.claude/worktrees/
+worker-configuration.d.ts
+*.tsbuildinfo
+.DS_Store

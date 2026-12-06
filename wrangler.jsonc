@@ -1,0 +1,33 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "qr-redirector",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-08-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "assets": {
+    // Built by Vite. Everything in it lives under /admin, so no asset can
+    // shadow a slug.
+    "directory": "./dist/client",
+    "binding": "ASSETS",
+    // The Worker runs before asset matching on the gated paths, so the Access
+    // JWT is verified before any admin file is served. All other paths fall
+    // through to the Worker anyway because no asset matches them.
+    "run_worker_first": ["/admin", "/admin/*", "/api", "/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "qr-redirector",
+      // Placeholder: replaced with the real id when the database is created.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Cloudflare Access settings used to verify the Cf-Access-Jwt-Assertion
+    // header. Empty until the Access application exists.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "name": "qr-redirector",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "vite build",
+    "dev": "vite build && wrangler dev",
+    "dev:ui": "vite build --watch",
+    "types": "wrangler types --strict-vars=false",
+    "typecheck": "npm run types && tsc -p tsconfig.worker.json && tsc -p tsconfig.ui.json",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "pretest": "npm run build",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm test"
+  },
+  "dependencies": {
+    "qr-code-styling": "1.9.2"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@types/node": "22.20.7",
+    "typescript": "6.0.3",
+    "vite": "8.4.1",
+    "vitest": "4.1.12",
+    "wrangler": "4.171.0"
+  }
+}
