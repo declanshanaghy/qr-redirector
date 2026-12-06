@@ -3,7 +3,11 @@
   "name": "qr-redirector",
   "main": "src/worker/index.ts",
   "compatibility_date": "2026-08-01",
-  "workers_dev": true,
+  // Served only on the custom domain: Access protects that hostname, so a
+  // workers.dev URL would be a second, unprotected way in.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "q.dekshanaghy.com", "custom_domain": true }],
   "observability": { "enabled": true },
   "assets": {
     // Built by Vite. Everything in it lives under /admin, so no asset can
@@ -19,16 +23,16 @@
     {
       "binding": "DB",
       "database_name": "qr-redirector",
-      // Placeholder: replaced with the real id when the database is created.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "142a648c-046d-4d10-b0e0-f8b515c6ad6e",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
     // Cloudflare Access settings used to verify the Cf-Access-Jwt-Assertion
-    // header. Empty until the Access application exists; while either is
-    // empty the Worker refuses every /admin and /api request.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    // header: the team domain and the AUD tag of the "QR Redirector admin"
+    // application. While either is empty the Worker refuses every /admin and
+    // /api request.
+    "ACCESS_TEAM_DOMAIN": "kearney.cloudflareaccess.com",
+    "ACCESS_AUD": "f57058ab682224640ed1cfc9e8324513ba5c0f43272506dbabd3068048d6bae1"
   }
 }

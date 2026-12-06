@@ -124,9 +124,15 @@ tests set the same three values in the Vitest config.
 ## Deploying
 
 Continuous integration runs the checks on every push and pull request. A push
-to `main` is meant to be the release: once the checks pass, a GitHub Action
-applies any new D1 migrations and deploys the Worker with Wrangler, using a
-Cloudflare API token held in the repository's secrets, so nothing is deployed
-from a laptop. That deploy job, the real D1 database id and the Access settings
-in the Wrangler config are not in place yet; until they are, the Worker only
-runs locally.
+to `main` is the release: once the checks pass, the same workflow applies any
+new D1 migrations and deploys the Worker with Wrangler, so nothing is deployed
+from a laptop. The deploy job authenticates with a Cloudflare API token held in
+the repository's secrets; that token is limited to Workers scripts, D1 and
+Workers routes on the zone, so a leak cannot reach DNS or Access.
+
+The Worker is served only at `q.dekshanaghy.com`, attached as a custom domain;
+the `workers.dev` address is switched off because Access does not cover it.
+Two Access applications sit in front of the hostname. One requires the owner's
+sign-in on `/admin` and `/api`, and its AUD tag is what the Worker checks. The
+other bypasses Access for every other path, which keeps redirects public even
+though a wildcard Access application covers the rest of the zone.
