@@ -417,17 +417,16 @@ describe("composed SVG", () => {
     expect(baselines[1]).toBeLessThan(height);
   });
 
-  it("puts the short link directly under the code, on the background, when the frame is off", () => {
+  it("prints neither the caption nor the short link when the frame is off", () => {
     const design = setFrame(styledDesign(), false);
     const { svg, width, height } = composeSvg({ qrSvg: QR_SVG, design, slug: "k7m2p" });
-    expect(texts(svg)).toEqual(["q.dekshanaghy.com/k7m2p"]);
+    expect(texts(svg)).toEqual([]);
+    expect(svg).not.toContain("<text");
     expect(svg).not.toContain("Fáilte isteach");
+    // The image is the bare code tile on the background colour.
     expect(width).toBe(TILE_SIZE);
+    expect(height).toBe(TILE_SIZE);
     expect(svg).toContain(`<rect width="${width}" height="${height}" rx="18" fill="#fdf6e3"/>`);
-    expect(svg).toMatch(/<text\b[^>]*fill="#0b3d2e"[^>]*>q\.dekshanaghy\.com\/k7m2p</);
-    const baseline = Number(/<text x="[\d.]+" y="([\d.]+)"/.exec(svg)?.[1]);
-    expect(baseline).toBeGreaterThan(TILE_SIZE);
-    expect(baseline).toBeLessThan(height);
   });
 
   it("keeps the short link when the frame has no caption", () => {

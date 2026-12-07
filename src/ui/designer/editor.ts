@@ -587,9 +587,10 @@ function buildEditor(root: HTMLElement, existing: Link | null, initial: Editable
     show(previewNote, !canPreview);
     exportSvg.disabled = !canPreview;
     exportPng.disabled = !canPreview;
+    const printed = hasFrame(design) ? ", printed under it" : "";
     footnote.textContent = editing
-      ? `The code scans to ${shortLink(currentSlug())}, the short URL printed under it. Exports match this preview.`
-      : "The code scans to the short URL printed under it, which starts working once the link is saved. Exports match this preview.";
+      ? `The code scans to ${shortLink(currentSlug())}${printed}. Exports match this preview.`
+      : `The code scans to its short URL${printed}, which starts working once the link is saved. Exports match this preview.`;
 
     void refreshPreview();
   }

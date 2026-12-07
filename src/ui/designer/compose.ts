@@ -1,5 +1,5 @@
 import type { DesignOptions } from "../../shared/contract";
-import { backgroundColor, foregroundColor, hasFrame, visibleCaption } from "./design";
+import { backgroundColor, hasFrame, visibleCaption } from "./design";
 import { shortLink } from "./slug";
 
 // The QR library draws only the code. Everything around it (the background
@@ -42,7 +42,6 @@ const FRAME_PADDING_BOTTOM = 14;
 const FRAME_RADIUS = 18;
 const TILE_RADIUS = 8;
 const GAP = 10;
-const BARE_PADDING_BOTTOM = 12;
 const TEXT_SIDE_PADDING = 10;
 
 const CAPTION = { size: 22, lineHeight: 28, baseline: 21, glyphWidth: 0.62 };
@@ -147,9 +146,9 @@ function textLine(line: TextLine): string {
 }
 
 /**
- * Composes the finished code. The short link line is always part of it:
- * directly under the caption when the frame is on, and directly under the code
- * on the background colour when the frame is off.
+ * Composes the finished code. With the frame on, the caption and the short
+ * link are printed under the code, the link directly under the caption. With
+ * the frame off the image is the bare code tile, with no text at all.
  */
 export function composeSvg(input: ComposeInput): ComposedSvg {
   const { design, slug } = input;
@@ -184,19 +183,21 @@ export function composeSvg(input: ComposeInput): ComposedSvg {
     y += CAPTION.lineHeight + GAP;
   }
 
-  parts.push(
-    textLine({
-      text: link,
-      family: LINK_FONT_FAMILY,
-      weight: LINK_FONT_WEIGHT,
-      metrics: LINK,
-      fill: framed ? design.frame.textColor : foregroundColor(design),
-      centre,
-      baseline: y + LINK.baseline,
-      maxWidth: textWidth,
-    }),
-  );
-  const height = y + LINK.lineHeight + (framed ? FRAME_PADDING_BOTTOM : BARE_PADDING_BOTTOM);
+  if (framed) {
+    parts.push(
+      textLine({
+        text: link,
+        family: LINK_FONT_FAMILY,
+        weight: LINK_FONT_WEIGHT,
+        metrics: LINK,
+        fill: design.frame.textColor,
+        centre,
+        baseline: y + LINK.baseline,
+        maxWidth: textWidth,
+      }),
+    );
+  }
+  const height = framed ? y + LINK.lineHeight + FRAME_PADDING_BOTTOM : tile;
 
   const backdrop = framed
     ? `<rect width="${width}" height="${height}" rx="${FRAME_RADIUS}" fill="${escapeXml(design.frame.color)}"/>` +

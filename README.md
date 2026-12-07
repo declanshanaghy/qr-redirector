@@ -196,8 +196,9 @@ still holds if Access is ever misconfigured:
 
 The designer edits the contract's design options directly and redraws the
 preview on every change. The QR library draws only the code; the tile behind
-it, the frame, the caption and the short link printed underneath are composed
-around it as one SVG. The preview shows that SVG and both exports are made from
+it and, when the frame is on, the frame, the caption and the short link printed
+underneath are composed around it as one SVG; with the frame off the image is
+the code alone. The preview shows that SVG and both exports are made from
 it, so what is exported is what was previewed. The fonts are embedded in the
 SVG so the text survives being opened elsewhere or rasterised, and the PNG is
 sized for print. Each row of the link list has a Download action that runs the
