@@ -6,6 +6,7 @@ import {
   type DesignResponse,
   type LinkResponse,
   type ListLinksResponse,
+  type OverviewResponse,
   type SaveDesignRequest,
   type StatsQuery,
   type StatsResponse,
@@ -49,7 +50,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   );
 }
 
-/** Typed client for every API route. Both admin pages go through it. */
+/** Typed client for every API route. The whole admin goes through it. */
 export const api = {
   listLinks: () => call<ListLinksResponse>("GET", apiPaths.links()),
   createLink: (request: CreateLinkRequest) => call<LinkResponse>("POST", apiPaths.links(), request),
@@ -62,4 +63,5 @@ export const api = {
     call<DesignResponse>("PUT", apiPaths.design(id), request),
   getStats: (id: number, query?: StatsQuery) =>
     call<StatsResponse>("GET", apiPaths.stats(id, query)),
+  getOverview: (query?: StatsQuery) => call<OverviewResponse>("GET", apiPaths.overview(query)),
 };

@@ -40,10 +40,9 @@ function page(status: number, title: string, message: string): Response {
 <meta name="robots" content="noindex">
 <title>${title}</title>
 <style>
-body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;color:#222;background:#fff}
+body{font-family:system-ui,sans-serif;margin:0;min-height:100vh;display:grid;place-items:center;text-align:center;color:#e8ebf2;background:#0f1218}
 h1{font-size:1.5rem;margin:0 0 .5rem}
-p{margin:0;color:#666}
-@media (prefers-color-scheme:dark){body{color:#eee;background:#111}p{color:#aaa}}
+p{margin:0;color:#a3abbd}
 </style>
 </head>
 <body>

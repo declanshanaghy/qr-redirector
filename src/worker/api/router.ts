@@ -1,7 +1,7 @@
 import { apiError } from "../http";
 import { handleDesign } from "./designs";
 import { handleLink, handleLinks } from "./links";
-import { handleStats } from "./stats";
+import { handleOverview, handleStats } from "./stats";
 
 const LINK_ROUTE = /^\/api\/links\/(\d+)(?:\/(design|stats))?$/;
 
@@ -17,6 +17,7 @@ export async function handleApi(
   const { pathname } = new URL(request.url);
 
   if (pathname === "/api/links") return handleLinks(request, env, ctx);
+  if (pathname === "/api/stats") return handleOverview(request, env);
 
   const match = LINK_ROUTE.exec(pathname);
   if (match) {

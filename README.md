@@ -18,25 +18,28 @@ re-pointed and measured.
 | Slugs | Unique, lower-case, and fixed once created, because the slug is what gets printed. Paths the Worker, Cloudflare or browsers own (`admin`, `api`, `favicon.ico` and the like) are reserved. |
 | Destinations | Only absolute `http` and `https` URLs are accepted, so a code can never lead to a `javascript:` or `data:` URL. |
 | Designer | Dot and corner patterns, foreground and background colours, a gradient foreground, a centre logo, a frame with a caption, and SVG and PNG export. |
-| Statistics | Per link: scans in a chosen window, all-time scans, last scan, a per-day timeline, and breakdowns by country, device type, operating system and referrer. |
+| Statistics | For one link or for all of them together: scans in a chosen window, all-time scans, last scan, a per-day timeline, and breakdowns by country, device type, operating system and referrer. Across all links there is also the busiest day, the daily average and the most scanned links. |
+| Admin | One page that never reloads. The link list sits above the statistics, selecting a link narrows the statistics to it, and links are created and edited in a side panel. |
 
 Pausing or expiring links, tags, a fallback for unknown slugs, saved style
 presets and non-link codes (WiFi, vCard) are deliberately left out.
 
-![The link list: three short links with their destinations, scan counts and last scan times](docs/screenshots/link-list.png)
+![The admin with no link selected: the link list above headline numbers, a bar chart of scans per day and the most scanned links](docs/screenshots/link-list.png)
 
-*The link list. Scan counts and last-scan times leave out crawlers and
-link-preview fetchers.*
+*The admin as it opens. With no link selected the statistics cover every link.
+Scan counts leave out crawlers and link-preview fetchers.*
 
-![The designer: link, pattern, colour, logo and frame settings beside a live preview of the framed code](docs/screenshots/designer.png)
+![The admin with one link selected: its row is highlighted and the statistics below are that link's own](docs/screenshots/stats.png)
 
-*The designer on an existing link. A new link uses the same form, with a choice
-between a random and a custom slug where the fixed slug is shown here.*
+*Selecting a link in the list shows that link's statistics, here over the last
+30 days.*
 
-![The statistics page: headline numbers, a bar chart of scans per day and four breakdown tables](docs/screenshots/stats.png)
+![The side panel: link, pattern, colour, logo and frame settings beside a live preview of the framed code](docs/screenshots/designer.png)
 
-*Statistics for one link over the last 30 days. The screenshots show demo data
-on a local instance.*
+*The side panel on an existing link. A new link uses the same form, with a
+choice between a random and a custom slug where the fixed slug is shown here.
+Saving closes the panel and selects the link. The screenshots show demo data on
+a local instance.*
 
 ## Why it is built this way
 
@@ -111,9 +114,11 @@ reserved-slug list, the design options, and limits such as the logo size cap.
 Both sides import it, so a change to the API is a type error wherever it is not
 followed through. The contract is the place to look for the API reference.
 
-The admin UI is plain TypeScript built by Vite as separate pages, one for the
-link list and designer and one for statistics, each with its own entry point.
-The pages talk to the API through one typed client built on the contract.
+The admin UI is plain TypeScript built by Vite as a single page. Its URL is its
+state: the selected link, the statistics window and the open side panel are all
+read from and written to the address, so navigating never loads a page and any
+view can be bookmarked. It talks to the API through one typed client built on
+the contract.
 
 The database schema lives in SQL migrations, applied by Wrangler. Deleting a
 link removes its design and scans through foreign-key cascades. Timestamps are
@@ -153,7 +158,7 @@ What a scan row holds, and where each value comes from:
 | Referrer | The host of the `Referer` header only, never the full URL. |
 | Bot flag | Crawlers, link-preview fetchers, monitors and HTTP libraries by User-Agent, a missing User-Agent, and browser prefetch or prerender requests. |
 
-Flagged scans are stored rather than discarded, so the statistics page can
+Flagged scans are stored rather than discarded, so the statistics can
 include them on request.
 
 ### The admin and its two locks
@@ -225,8 +230,9 @@ camera has to work with.
 
 ### Statistics
 
-All aggregation happens in SQL, in one batched round trip served by a single
-index on link and scan time. The window is whole UTC calendar days ending
+All aggregation happens in SQL, in one batched round trip. One link's numbers
+are served by an index on link and scan time, the numbers for all links by an
+index on scan time alone. The window is whole UTC calendar days ending
 today, so the timeline's bars and the headline numbers always agree, and days
 without scans appear as zeros rather than gaps. The window length and the bot
 filter live in the page's URL, so a view can be bookmarked. Long windows are

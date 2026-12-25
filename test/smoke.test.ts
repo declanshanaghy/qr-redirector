@@ -24,12 +24,18 @@ describe("worker", () => {
     expect(body.error.code).toBe("not_found");
   });
 
-  it("serves the admin pages through the Worker", async () => {
-    for (const path of ["/admin/", "/admin/stats/"]) {
-      const response = await SELF.fetch(`https://example.com${path}`);
-      expect(response.status, path).toBe(200);
-      expect(response.headers.get("Content-Type"), path).toContain("text/html");
-    }
+  it("serves the admin page through the Worker", async () => {
+    const response = await SELF.fetch("https://example.com/admin/");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Content-Type")).toContain("text/html");
+  });
+
+  it("sends the stats alias to the same link on the admin page", async () => {
+    const response = await SELF.fetch("https://example.com/admin/stats/?link=7&days=90", {
+      redirect: "manual",
+    });
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe("https://example.com/admin/?link=7&days=90");
   });
 
   it("routes public paths to the redirect handler", async () => {

@@ -370,12 +370,12 @@ export interface BreakdownRow {
 }
 
 /**
- * Stats for one link. `timeline` and the breakdowns cover the window and
- * honour `excludeBots`; the timeline has one point per day in the window,
- * zero-filled, oldest first. Breakdowns are sorted by scans, descending.
+ * Scan numbers for a window, over one link or over all of them. `timeline` and
+ * the breakdowns cover the window and honour `excludeBots`; the timeline has
+ * one point per day in the window, zero-filled, oldest first. Breakdowns are
+ * sorted by scans, descending.
  */
-export interface LinkStats {
-  linkId: number;
+export interface ScanStats {
   /** The window: from (inclusive) to (exclusive). */
   from: number;
   to: number;
@@ -385,9 +385,9 @@ export interface LinkStats {
   totalScans: number;
   /** Scans in the window flagged as bots, whether or not they were excluded. */
   botScans: number;
-  /** Scans over the link's whole life, after the bot filter. */
+  /** Scans over the whole history, after the bot filter. */
   allTimeScans: number;
-  /** Most recent scan over the link's whole life, after the bot filter. */
+  /** Most recent scan over the whole history, after the bot filter. */
   lastScanAt: number | null;
   timeline: TimelinePoint[];
   countries: BreakdownRow[];
@@ -396,8 +396,37 @@ export interface LinkStats {
   referrers: BreakdownRow[];
 }
 
+/** Stats for one link. */
+export interface LinkStats extends ScanStats {
+  linkId: number;
+}
+
+/** One link's scans in the window, after the bot filter. */
+export interface TopLinkRow {
+  linkId: number;
+  slug: string;
+  scans: number;
+}
+
+/** Most links listed in {@link OverviewStats.topLinks}. */
+export const TOP_LINKS_LIMIT = 10;
+
+/** Stats over every link at once. */
+export interface OverviewStats extends ScanStats {
+  /** Links that exist, scanned or not. */
+  linkCount: number;
+  /** Links with at least one scan in the window, after the bot filter. */
+  scannedLinks: number;
+  /** The most scanned links in the window, descending, at most TOP_LINKS_LIMIT. */
+  topLinks: TopLinkRow[];
+}
+
 export interface StatsResponse {
   stats: LinkStats;
+}
+
+export interface OverviewResponse {
+  stats: OverviewStats;
 }
 
 // ---------------------------------------------------------------------------
@@ -455,28 +484,39 @@ export const ADMIN_PREFIX = "/admin";
  * | GET    | /api/links/:id/design   |                   | DesignResponse    |
  * | PUT    | /api/links/:id/design   | SaveDesignRequest | DesignResponse    |
  * | GET    | /api/links/:id/stats    | StatsQuery        | StatsResponse     |
+ * | GET    | /api/stats              | StatsQuery        | OverviewResponse  |
  */
+function statsQueryString(query: StatsQuery): string {
+  const params = new URLSearchParams();
+  if (query.days !== undefined) params.set(STATS_QUERY_PARAMS.days, String(query.days));
+  if (query.excludeBots !== undefined) {
+    params.set(STATS_QUERY_PARAMS.excludeBots, String(query.excludeBots));
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+}
+
 export const apiPaths = {
   links: () => `${API_PREFIX}/links`,
   link: (id: number) => `${API_PREFIX}/links/${id}`,
   design: (id: number) => `${API_PREFIX}/links/${id}/design`,
-  stats: (id: number, query: StatsQuery = {}) => {
-    const params = new URLSearchParams();
-    if (query.days !== undefined) params.set(STATS_QUERY_PARAMS.days, String(query.days));
-    if (query.excludeBots !== undefined) {
-      params.set(STATS_QUERY_PARAMS.excludeBots, String(query.excludeBots));
-    }
-    const qs = params.toString();
-    return `${API_PREFIX}/links/${id}/stats${qs ? `?${qs}` : ""}`;
-  },
+  stats: (id: number, query: StatsQuery = {}) =>
+    `${API_PREFIX}/links/${id}/stats${statsQueryString(query)}`,
+  overview: (query: StatsQuery = {}) => `${API_PREFIX}/stats${statsQueryString(query)}`,
 };
 
-/** Query parameter that tells an admin page which link it is showing. */
+/** Query parameter naming the link the admin has selected. */
 export const ADMIN_LINK_PARAM = "link";
 
-/** Admin pages. Each is a separate static page; the link id is a query parameter. */
+/** Fragments that open the admin's side panel. */
+export const ADMIN_PANEL_HASH = { new: "#new", edit: "#edit" } as const;
+
+/**
+ * The admin is one page. The selected link, the stats window and the open
+ * panel all live in its URL, so any view can be bookmarked.
+ */
 export const adminPaths = {
-  designer: (linkId?: number) =>
-    `${ADMIN_PREFIX}/${linkId === undefined ? "" : `?${ADMIN_LINK_PARAM}=${linkId}`}`,
-  stats: (linkId: number) => `${ADMIN_PREFIX}/stats/?${ADMIN_LINK_PARAM}=${linkId}`,
+  home: () => `${ADMIN_PREFIX}/`,
+  /** An alias of the home page that keeps its query string, for saved stats links. */
+  statsAlias: () => `${ADMIN_PREFIX}/stats/`,
 };

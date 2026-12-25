@@ -1,10 +1,10 @@
 import {
   ADMIN_LINK_PARAM,
-  adminPaths,
   type BreakdownRow,
   isValidDestination,
   type Link,
-  type LinkStats,
+  type OverviewStats,
+  type ScanStats,
   STATS_DEFAULT_DAYS,
   STATS_MAX_DAYS,
   STATS_QUERY_PARAMS,
@@ -15,7 +15,9 @@ import {
   countryLabel,
   deviceLabel,
   escapeHtml,
+  formatAverage,
   formatCount,
+  formatDayLong,
   formatRelative,
   formatShare,
   formatTimestamp,
@@ -25,8 +27,8 @@ import {
 } from "./format";
 
 /**
- * The stats page as pure functions: page state in, HTML strings out. main.ts
- * owns the DOM, the fetches and the events; everything testable lives here.
+ * The stats views as pure functions: state in, HTML strings out. The app owns
+ * the DOM, the fetches and the events; everything testable lives here.
  * Every value that comes from the API or the URL is escaped on its way in.
  */
 
@@ -57,15 +59,19 @@ export function parseViewState(search: string): ViewState {
   return { days, excludeBots };
 }
 
-/** The page's query string for a link and a view state; defaults are left out. */
-export function viewSearch(linkId: number, state: ViewState): string {
+/**
+ * The page's query string for the selected link (null: none) and a view state.
+ * Defaults are left out, so the plain page has no query string at all.
+ */
+export function viewSearch(linkId: number | null, state: ViewState): string {
   const params = new URLSearchParams();
-  params.set(ADMIN_LINK_PARAM, String(linkId));
+  if (linkId !== null) params.set(ADMIN_LINK_PARAM, String(linkId));
   if (state.days !== DEFAULT_VIEW_STATE.days) {
     params.set(STATS_QUERY_PARAMS.days, String(state.days));
   }
   if (!state.excludeBots) params.set(STATS_QUERY_PARAMS.excludeBots, "false");
-  return `?${params.toString()}`;
+  const search = params.toString();
+  return search ? `?${search}` : "";
 }
 
 /** The API query for a view state. Always explicit, so server defaults cannot drift. */
@@ -89,47 +95,40 @@ function windowLabel(days: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// Chrome: header bar, link heading, filters
+// Headings and filters
 // ---------------------------------------------------------------------------
 
-/** The page frame shared with the rest of the admin: header bar and regions. */
-export function renderShell(host: string): string {
-  const links = adminPaths.designer();
-  return (
-    `<header class="app-bar"><div class="app-bar-inner">` +
-    `<div class="app-name">QR Redirector</div>` +
-    `<nav aria-label="Main"><a href="${links}" class="is-section">Links</a>` +
-    `<a href="${links}#new">New link</a></nav>` +
-    `<div class="app-host">${escapeHtml(host)}</div>` +
-    `</div></header>` +
-    `<main class="page">` +
-    `<a class="back" href="${links}">Back to links</a>` +
-    `<div id="link-header"></div><div id="controls"></div>` +
-    `<div id="stats" aria-live="polite"></div>` +
-    `</main>`
-  );
-}
-
-/** The link's short URL and destination. */
+/** Heading over one link's stats: its short URL, its destination and its actions. */
 export function renderLinkHeader(link: Link, host: string): string {
   const destination = escapeHtml(link.destination);
   // Only a destination the contract accepts becomes a live link.
   const target = isValidDestination(link.destination)
-    ? `<a href="${destination}" rel="noopener noreferrer">${destination}</a>`
+    ? `<a href="${destination}" target="_blank" rel="noopener noreferrer">${destination}</a>`
     : destination;
   return (
     `<div class="link-header">` +
-    `<div class="link-title"><p class="eyebrow">Stats</p>` +
-    `<h1><span class="host">${escapeHtml(host)}/</span>${escapeHtml(link.slug)}</h1>` +
-    `<p class="destination"><span class="label">Goes to</span> ${target}</p></div>` +
-    `<a class="button" href="${adminPaths.designer(link.id)}">Edit link</a>` +
-    `</div>`
+    `<div class="link-title"><p class="eyebrow">Stats for</p>` +
+    `<h2 class="stats-title"><span class="host">${escapeHtml(host)}/</span>${escapeHtml(link.slug)}</h2>` +
+    `<p class="goes-to"><span class="muted">Goes to</span> ${target}</p></div>` +
+    `<div class="header-actions">` +
+    `<button type="button" class="button" data-action="edit">Edit link</button>` +
+    `<button type="button" class="button" data-action="clear">Show all links</button>` +
+    `</div></div>`
   );
 }
 
-/** Heading used while the link is unknown, so the page always has an h1. */
+/** Heading over the stats for every link. */
+export function renderOverviewHeader(): string {
+  return (
+    `<div class="link-header"><div class="link-title"><p class="eyebrow">Stats for</p>` +
+    `<h2 class="stats-title">All links</h2>` +
+    `<p class="goes-to muted">Select a link in the list to see its own numbers.</p></div></div>`
+  );
+}
+
+/** Heading used while the selected link is unknown. */
 export function renderPlainHeader(): string {
-  return `<div class="link-header"><h1>Stats</h1></div>`;
+  return `<div class="link-header"><h2 class="stats-title">Stats</h2></div>`;
 }
 
 /** The filter row: window length and the bot toggle. It scopes everything below it. */
@@ -172,40 +171,78 @@ function tile(label: string, value: string, note: string): string {
   );
 }
 
-/** The four headline numbers. */
-export function renderTotals(stats: LinkStats, context: RenderContext): string {
+function lastScanTile(stats: ScanStats, context: RenderContext): string {
+  return stats.lastScanAt === null
+    ? tile("Last scan", "Never", stats.excludeBots ? "No scans from people yet" : "No scans yet")
+    : tile(
+        "Last scan",
+        formatRelative(stats.lastScanAt, context.now),
+        formatTimestamp(stats.lastScanAt, context.timeZone),
+      );
+}
+
+function botNote(stats: ScanStats): string {
+  return stats.excludeBots ? "Left out of the other numbers" : "Counted in the other numbers";
+}
+
+/** The four headline numbers for one link. */
+export function renderTotals(stats: ScanStats, context: RenderContext): string {
   const window = windowLabel(stats.days);
   const filter = stats.excludeBots ? "Bots excluded" : "Bots included";
-  const lastScan =
-    stats.lastScanAt === null
-      ? tile("Last scan", "Never", stats.excludeBots ? "No scans from people yet" : "No scans yet")
-      : tile(
-          "Last scan",
-          formatRelative(stats.lastScanAt, context.now),
-          formatTimestamp(stats.lastScanAt, context.timeZone),
-        );
+  return (
+    `<section class="tiles" aria-label="Totals">` +
+    tile(`Scans, ${window}`, formatCount(stats.totalScans), filter) +
+    tile("All-time scans", formatCount(stats.allTimeScans), filter) +
+    tile(`Bot scans, ${window}`, formatCount(stats.botScans), botNote(stats)) +
+    lastScanTile(stats, context) +
+    `</section>`
+  );
+}
+
+/** The headline numbers for every link together. */
+export function renderOverviewTotals(stats: OverviewStats, context: RenderContext): string {
+  const window = windowLabel(stats.days);
+  const filter = stats.excludeBots ? "Bots excluded" : "Bots included";
+  const busiest = stats.timeline.reduce<{ day: string; scans: number } | null>(
+    (best, point) => (point.scans > (best?.scans ?? 0) ? point : best),
+    null,
+  );
   return (
     `<section class="tiles" aria-label="Totals">` +
     tile(`Scans, ${window}`, formatCount(stats.totalScans), filter) +
     tile("All-time scans", formatCount(stats.allTimeScans), filter) +
     tile(
-      `Bot scans, ${window}`,
-      formatCount(stats.botScans),
-      stats.excludeBots ? "Left out of the other numbers" : "Counted in the other numbers",
+      "Links",
+      formatCount(stats.linkCount),
+      `${formatCount(stats.scannedLinks)} scanned in the ${window}`,
     ) +
-    lastScan +
+    tile(
+      "Scans per day",
+      formatAverage(stats.totalScans / stats.days),
+      `Average over the ${window}`,
+    ) +
+    tile(
+      "Busiest day",
+      busiest ? formatDayLong(busiest.day) : "None",
+      busiest ? pluralize(busiest.scans, "scan") : `No scans in the ${window}`,
+    ) +
+    tile(`Bot scans, ${window}`, formatCount(stats.botScans), botNote(stats)) +
+    lastScanTile(stats, context) +
     `</section>`
   );
 }
 
 /** A one-line hint when the numbers below would otherwise look broken. */
-export function renderNotice(stats: LinkStats): string {
+export function renderNotice(stats: ScanStats, subject: "link" | "all" = "link"): string {
   if (stats.totalScans > 0) return "";
   let text: string;
   if (stats.excludeBots && stats.botScans > 0) {
     text = `The only scans in the ${windowLabel(stats.days)} came from bots (${formatCount(stats.botScans)}). Tick "Include bot scans" to see them.`;
   } else if (stats.allTimeScans === 0) {
-    text = "This link has not been scanned yet. Scans appear here as soon as they happen.";
+    text =
+      subject === "link"
+        ? "This link has not been scanned yet. Scans appear here as soon as they happen."
+        : "No link has been scanned yet. Scans appear here as soon as they happen.";
   } else {
     text = `No scans in the ${windowLabel(stats.days)}. Try a longer window.`;
   }
@@ -213,14 +250,14 @@ export function renderNotice(stats: LinkStats): string {
 }
 
 /** The timeline card: chart, readout line and the same data as a table. */
-export function renderTimeline(stats: LinkStats): string {
+export function renderTimeline(stats: ScanStats): string {
   const series = buildTimelineSeries(stats.timeline);
   const title = series.unit === "day" ? "Scans per day" : "Scans per week";
   const head = `<div class="card-head"><h2>${title}</h2><p class="card-note">Days are counted in UTC</p></div>`;
   if (series.total === 0 || series.buckets.length === 0) {
     return (
       `<section class="card">${head}` +
-      `<p class="empty">No scans in the ${escapeHtml(windowLabel(stats.days))}, so there is nothing to chart.</p>` +
+      `<p class="empty-note">No scans in the ${escapeHtml(windowLabel(stats.days))}, so there is nothing to chart.</p>` +
       `</section>`
     );
   }
@@ -249,7 +286,7 @@ export function renderBreakdown(spec: BreakdownSpec, rows: readonly BreakdownRow
   const head = `<div class="card-head"><h2>${escapeHtml(spec.title)}</h2></div>`;
   const total = rows.reduce((sum, row) => sum + row.scans, 0);
   if (rows.length === 0 || total === 0) {
-    return `<section class="card">${head}<p class="empty">No scans to break down.</p></section>`;
+    return `<section class="card">${head}<p class="empty-note">No scans to break down.</p></section>`;
   }
   const sorted = [...rows].sort((a, b) => b.scans - a.scans);
   const shown = sorted.slice(0, BREAKDOWN_ROW_LIMIT).map((row) => ({
@@ -283,7 +320,7 @@ export function renderBreakdown(spec: BreakdownSpec, rows: readonly BreakdownRow
 }
 
 const BREAKDOWNS: readonly (BreakdownSpec & {
-  rows: (stats: LinkStats) => readonly BreakdownRow[];
+  rows: (stats: ScanStats) => readonly BreakdownRow[];
 })[] = [
   { title: "Countries", column: "Country", label: countryLabel, rows: (stats) => stats.countries },
   { title: "Devices", column: "Device type", label: deviceLabel, rows: (stats) => stats.devices },
@@ -296,13 +333,59 @@ const BREAKDOWNS: readonly (BreakdownSpec & {
   },
 ];
 
-/** Everything below the filter row for one stats response. */
-export function renderStats(stats: LinkStats, context: RenderContext): string {
+function renderBreakdowns(stats: ScanStats, first = ""): string {
+  return `<div class="breakdowns">${first}${BREAKDOWNS.map((spec) => renderBreakdown(spec, spec.rows(stats))).join("")}</div>`;
+}
+
+/** Everything below the filter row for one link's stats. */
+export function renderStats(stats: ScanStats, context: RenderContext): string {
   return (
     renderNotice(stats) +
     renderTotals(stats, context) +
     renderTimeline(stats) +
-    `<div class="breakdowns">${BREAKDOWNS.map((spec) => renderBreakdown(spec, spec.rows(stats))).join("")}</div>`
+    renderBreakdowns(stats)
+  );
+}
+
+/**
+ * The most scanned links, each a button that selects its link. Shares are of
+ * all the scans in the window, so they stay honest when links are left out.
+ */
+export function renderTopLinks(stats: OverviewStats, host: string): string {
+  const head = `<div class="card-head"><h2>Most scanned links</h2></div>`;
+  if (stats.topLinks.length === 0 || stats.totalScans === 0) {
+    return `<section class="card">${head}<p class="empty-note">No scans in the ${escapeHtml(windowLabel(stats.days))}.</p></section>`;
+  }
+  const body = stats.topLinks
+    .map((row) => {
+      const width = Math.max(0, Math.min(100, (row.scans / stats.totalScans) * 100)).toFixed(1);
+      return (
+        `<tr><th scope="row"><button type="button" class="link-pick" data-link="${row.linkId}">` +
+        `<span class="muted">${escapeHtml(host)}/</span>${escapeHtml(row.slug)}</button></th>` +
+        `<td class="num">${escapeHtml(formatCount(row.scans))}</td>` +
+        `<td class="share"><span class="share-value">${formatShare(row.scans, stats.totalScans)}</span>` +
+        `<span class="meter" aria-hidden="true"><span style="width:${width}%"></span></span></td></tr>`
+      );
+    })
+    .join("");
+  return (
+    `<section class="card">${head}<div class="scroll-box table-box">` +
+    `<table class="data-table"><thead><tr><th scope="col">Link</th>` +
+    `<th scope="col" class="num">Scans</th><th scope="col">Share</th></tr></thead>` +
+    `<tbody>${body}</tbody></table></div></section>`
+  );
+}
+
+/** Everything below the filter row when no link is selected. */
+export function renderOverview(stats: OverviewStats, context: RenderContext, host: string): string {
+  if (stats.linkCount === 0) {
+    return `<p class="notice">There are no links yet, so there is nothing to count. Create one with "New link".</p>`;
+  }
+  return (
+    renderNotice(stats, "all") +
+    renderOverviewTotals(stats, context) +
+    renderTimeline(stats) +
+    renderBreakdowns(stats, renderTopLinks(stats, host))
   );
 }
 
@@ -315,16 +398,22 @@ export interface Message {
   body: string;
   /** Offer a retry button. */
   retry: boolean;
+  /** Offer the way back to the stats for every link. */
+  clear?: boolean;
 }
 
 export function renderMessage(message: Message, tone: "info" | "error" = "info"): string {
   const retry = message.retry
     ? `<button type="button" class="button" data-action="retry">Try again</button>`
     : "";
+  const clear = message.clear
+    ? `<button type="button" class="button" data-action="clear">Show all links</button>`
+    : "";
+  const actions = retry || clear ? `<div class="message-actions">${retry}${clear}</div>` : "";
   return (
     `<section class="card message${tone === "error" ? " is-error" : ""}"${tone === "error" ? ' role="alert"' : ""}>` +
     `<h2>${escapeHtml(message.title)}</h2><p>${escapeHtml(message.body)}</p>` +
-    `<div class="message-actions">${retry}<a class="button" href="${adminPaths.designer()}">Back to links</a></div>` +
+    actions +
     `</section>`
   );
 }
@@ -332,13 +421,6 @@ export function renderMessage(message: Message, tone: "info" | "error" = "info")
 export function renderLoading(): string {
   return `<p class="loading">Loading stats…</p>`;
 }
-
-/** The page was opened without a usable `?link=` id. */
-export const MISSING_LINK_MESSAGE: Message = {
-  title: "No link selected",
-  body: "This page shows the stats for one link, but the address does not name one. Pick a link from the list.",
-  retry: false,
-};
 
 /** What a failed load looks like to the page: an ApiError, or anything fetch threw. */
 export interface LoadFailure {
@@ -368,6 +450,7 @@ export function notFoundMessage(linkId: number): Message {
     title: "Link not found",
     body: `There is no link with id ${linkId}. It may have been deleted.`,
     retry: false,
+    clear: true,
   };
 }
 

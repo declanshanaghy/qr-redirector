@@ -1,11 +1,28 @@
-import { adminPaths, type LinkSummary } from "../../shared/contract";
+import type { LinkSummary } from "../../shared/contract";
 import { api } from "../shared/api";
 import { errorMessage, h, show } from "./dom";
 import { savedDesignExport } from "./export";
 import { downloadExport, drawableDesign } from "./render";
-import { shortLink, shortUrl } from "./slug";
+import { shortLink } from "./slug";
 
-export const NEW_LINK_HREF = `${adminPaths.designer()}#new`;
+/** What the list asks of the app that hosts it. */
+export interface ListHandlers {
+  /** A row was picked: show that link's stats, or every link's if it already was. */
+  onSelect: (link: LinkSummary) => void;
+  onEdit: (link: LinkSummary) => void;
+  onNew: () => void;
+  onDeleted: (link: LinkSummary) => void;
+  onRetry: () => void;
+}
+
+/** The link list as the app drives it. */
+export interface LinkList {
+  showLoading: () => void;
+  showLinks: (links: readonly LinkSummary[]) => void;
+  showError: (error: unknown) => void;
+  /** Marks one row as the selected link, or none. */
+  select: (linkId: number | null) => void;
+}
 
 function formatWhen(timestamp: number | null): string {
   if (timestamp === null) return "Never";
@@ -67,7 +84,21 @@ async function downloadCode(link: LinkSummary): Promise<void> {
   await downloadExport({ ...request, design: options, logo });
 }
 
-function linkRow(link: LinkSummary, onDeleted: () => void): HTMLElement {
+function linkRow(link: LinkSummary, handlers: ListHandlers): HTMLElement {
+  const select = h(
+    "button",
+    {
+      type: "button",
+      class: "row-select",
+      "aria-pressed": "false",
+      title: `Show the stats for ${shortLink(link.slug)}`,
+    },
+    h("span", { class: "muted" }, shortLink("")),
+    h("strong", {}, link.slug),
+  );
+  select.addEventListener("click", () => handlers.onSelect(link));
+  const edit = h("button", { type: "button", class: "text-button" }, "Edit");
+  edit.addEventListener("click", () => handlers.onEdit(link));
   const download = h(
     "button",
     {
@@ -96,21 +127,12 @@ function linkRow(link: LinkSummary, onDeleted: () => void): HTMLElement {
   });
   const remove = h("button", { type: "button", class: "text-button text-danger" }, "Delete");
   remove.addEventListener("click", async () => {
-    if (await confirmDelete(link)) onDeleted();
+    if (await confirmDelete(link)) handlers.onDeleted(link);
   });
-  return h(
+  const row = h(
     "tr",
-    {},
-    h(
-      "td",
-      { "data-label": "Short link" },
-      h(
-        "a",
-        { href: shortUrl(link.slug), class: "short-link", target: "_blank", rel: "noreferrer" },
-        h("span", { class: "muted" }, shortLink("")),
-        h("strong", {}, link.slug),
-      ),
-    ),
+    { "data-link-id": link.id },
+    h("td", { "data-label": "Short link" }, select),
     h(
       "td",
       { "data-label": "Destination", class: "destination" },
@@ -122,93 +144,86 @@ function linkRow(link: LinkSummary, onDeleted: () => void): HTMLElement {
     ),
     h("td", { "data-label": "Scans", class: "numeric" }, link.scanCount.toLocaleString()),
     h("td", { "data-label": "Last scan" }, formatWhen(link.lastScanAt)),
-    h(
-      "td",
-      { class: "row-actions" },
-      h("a", { href: adminPaths.designer(link.id), class: "text-button" }, "Edit"),
-      h("a", { href: adminPaths.stats(link.id), class: "text-button" }, "Stats"),
-      download,
-      remove,
-      downloadProblem,
-    ),
+    h("td", { class: "row-actions" }, edit, download, remove, downloadProblem),
   );
+  // The whole row is a target for the pointer; the button is the one for keys.
+  row.addEventListener("click", (event) => {
+    if (event.target instanceof Element && event.target.closest("a, button")) return;
+    handlers.onSelect(link);
+  });
+  return row;
 }
 
 /** The link list: every link with its scan numbers and its actions. */
-export function renderList(root: HTMLElement): void {
-  const body = h("div", { class: "list-body" });
-  root.replaceChildren(
-    h(
-      "div",
-      { class: "page" },
-      h(
-        "div",
-        { class: "page-head" },
-        h("h1", {}, "Links"),
-        h("a", { href: NEW_LINK_HREF, class: "button button-primary" }, "New link"),
-      ),
-      body,
-    ),
-  );
+export function createList(body: HTMLElement, handlers: ListHandlers): LinkList {
+  let selected: number | null = null;
 
-  const showLinks = (links: LinkSummary[]) => {
-    if (links.length === 0) {
-      body.replaceChildren(
-        h(
-          "section",
-          { class: "card empty" },
-          h("h2", {}, "No links yet"),
-          h("p", {}, "Create a link to get a short URL and a QR code you can style and export."),
-          h("a", { href: NEW_LINK_HREF, class: "button button-primary" }, "New link"),
-        ),
-      );
-      return;
+  const mark = () => {
+    for (const row of body.querySelectorAll<HTMLElement>("tr[data-link-id]")) {
+      const on = Number(row.dataset.linkId) === selected;
+      row.classList.toggle("is-selected", on);
+      row.querySelector(".row-select")?.setAttribute("aria-pressed", String(on));
     }
-    const rows = links.map((link) =>
-      linkRow(link, () => showLinks(links.filter((other) => other.id !== link.id))),
-    );
-    body.replaceChildren(
-      h(
-        "section",
-        { class: "card card-flush" },
-        h(
-          "table",
-          { class: "links" },
-          h(
-            "thead",
-            {},
-            h(
-              "tr",
-              {},
-              h("th", { scope: "col" }, "Short link"),
-              h("th", { scope: "col" }, "Destination"),
-              h("th", { scope: "col", class: "numeric" }, "Scans"),
-              h("th", { scope: "col" }, "Last scan"),
-              h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, "Actions")),
-            ),
-          ),
-          h("tbody", {}, ...rows),
-        ),
-      ),
-    );
   };
 
-  const load = async () => {
-    body.replaceChildren(h("p", { class: "muted" }, "Loading links…"));
-    try {
-      showLinks((await api.listLinks()).links);
-    } catch (error) {
+  return {
+    showLoading: () => body.replaceChildren(h("p", { class: "muted" }, "Loading links…")),
+    showError: (error) => {
       const retry = h("button", { type: "button", class: "button" }, "Try again");
-      retry.addEventListener("click", load);
+      retry.addEventListener("click", () => handlers.onRetry());
       body.replaceChildren(
         h(
           "section",
-          { class: "card empty" },
+          { class: "card card-start" },
           h("p", { role: "alert" }, `Could not load the links: ${errorMessage(error)}`),
           retry,
         ),
       );
-    }
+    },
+    showLinks: (links) => {
+      if (links.length === 0) {
+        const create = h("button", { type: "button", class: "button button-primary" }, "New link");
+        create.addEventListener("click", () => handlers.onNew());
+        body.replaceChildren(
+          h(
+            "section",
+            { class: "card card-start" },
+            h("h2", {}, "No links yet"),
+            h("p", {}, "Create a link to get a short URL and a QR code you can style and export."),
+            create,
+          ),
+        );
+        return;
+      }
+      body.replaceChildren(
+        h(
+          "section",
+          { class: "card card-flush" },
+          h(
+            "table",
+            { class: "links" },
+            h(
+              "thead",
+              {},
+              h(
+                "tr",
+                {},
+                h("th", { scope: "col" }, "Short link"),
+                h("th", { scope: "col" }, "Destination"),
+                h("th", { scope: "col", class: "numeric" }, "Scans"),
+                h("th", { scope: "col" }, "Last scan"),
+                h("th", { scope: "col" }, h("span", { class: "visually-hidden" }, "Actions")),
+              ),
+            ),
+            h("tbody", {}, ...links.map((link) => linkRow(link, handlers))),
+          ),
+        ),
+      );
+      mark();
+    },
+    select: (linkId) => {
+      selected = linkId;
+      mark();
+    },
   };
-  void load();
 }

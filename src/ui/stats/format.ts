@@ -1,7 +1,7 @@
 import { type DeviceType, type OsName, STATS_UNKNOWN_KEY } from "../../shared/contract";
 
 /**
- * Formatting helpers for the stats page. Pure: no DOM, no clock, no ambient
+ * Formatting helpers for the stats views. Pure: no DOM, no clock, no ambient
  * time zone, so they behave the same in the browser and under test.
  */
 
@@ -25,6 +25,13 @@ const compact = new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFrac
 
 export function formatCount(value: number): string {
   return integer.format(value);
+}
+
+const average = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 1 });
+
+/** A mean count: one decimal place at most, so 0.4 a day does not read as 0. */
+export function formatAverage(value: number): string {
+  return average.format(Number.isFinite(value) ? value : 0);
 }
 
 export function formatCompact(value: number): string {

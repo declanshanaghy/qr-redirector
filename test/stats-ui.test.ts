@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   type Link,
   type LinkStats,
+  type OverviewStats,
   STATS_MAX_DAYS,
   type TimelinePoint,
 } from "../src/shared/contract";
@@ -28,14 +29,14 @@ import {
   DEFAULT_VIEW_STATE,
   errorMessage,
   isNotFound,
-  MISSING_LINK_MESSAGE,
   notFoundMessage,
   parseViewState,
   renderBreakdown,
   renderControls,
   renderLinkHeader,
   renderMessage,
-  renderShell,
+  renderOverview,
+  renderOverviewHeader,
   renderStats,
   toStatsQuery,
   viewSearch,
@@ -148,6 +149,8 @@ describe("stats view state", () => {
 
   it("round-trips through the page URL, leaving defaults out", () => {
     expect(viewSearch(7, DEFAULT_VIEW_STATE)).toBe("?link=7");
+    expect(viewSearch(null, DEFAULT_VIEW_STATE)).toBe("");
+    expect(viewSearch(null, { days: 90, excludeBots: true })).toBe("?days=90");
     const state = { days: 365, excludeBots: false };
     expect(viewSearch(7, state)).toBe("?link=7&days=365&excludeBots=false");
     expect(parseViewState(viewSearch(7, state))).toEqual(state);
@@ -370,20 +373,94 @@ describe("stats page", () => {
   });
 });
 
+function overview(overrides: Partial<OverviewStats> = {}): OverviewStats {
+  const { linkId: _linkId, ...shared } = SEEDED;
+  return {
+    ...shared,
+    linkCount: 3,
+    scannedLinks: 2,
+    topLinks: [
+      { linkId: 7, slug: "menu", scans: 1000 },
+      { linkId: 9, slug: "wifi", scans: 234 },
+    ],
+    ...overrides,
+  };
+}
+
+describe("stats for every link", () => {
+  it("renders the headline numbers, the timeline and every breakdown", () => {
+    const html = renderOverview(overview(), CONTEXT, "q.example.com");
+    expect(html).not.toContain('class="notice"');
+    expect(html).toContain('<div class="tile-label">Links</div><div class="tile-value">3</div>');
+    expect(html).toContain("2 scanned in the last 30 days");
+    // 1,234 scans over 30 days.
+    expect(html).toContain('<div class="tile-value">41.1</div>');
+    expect(html).toContain("Busiest day");
+    expect(html).toContain("900 scans");
+    expect(html).toContain("Scans per day");
+    for (const title of ["Most scanned links", "Countries", "Devices", "Operating systems"]) {
+      expect(html).toContain(`<h2>${title}</h2>`);
+    }
+    expect(html).not.toMatch(/NaN|undefined/);
+  });
+
+  it("lists the most scanned links as buttons that select them", () => {
+    const html = renderOverview(overview(), CONTEXT, "q.example.com");
+    expect(html).toContain(
+      '<button type="button" class="link-pick" data-link="7"><span class="muted">q.example.com/</span>menu</button>',
+    );
+    expect(html).toContain('data-link="9"');
+    expect(html).toContain("81%");
+  });
+
+  it("says so when nothing has been scanned or nothing exists", () => {
+    const quiet = renderOverview(
+      overview({
+        totalScans: 0,
+        allTimeScans: 0,
+        botScans: 0,
+        lastScanAt: null,
+        scannedLinks: 0,
+        topLinks: [],
+        timeline: timeline(30),
+        countries: [],
+        devices: [],
+        os: [],
+        referrers: [],
+      }),
+      CONTEXT,
+      "q.example.com",
+    );
+    expect(quiet).toContain("No link has been scanned yet.");
+    expect(quiet).toContain("No scans in the last 30 days.");
+    expect(quiet).not.toMatch(/NaN|undefined/);
+
+    const empty = renderOverview(overview({ linkCount: 0 }), CONTEXT, "q.example.com");
+    expect(empty).toContain("There are no links yet");
+    expect(empty).not.toContain("tile");
+  });
+
+  it("escapes API-supplied slugs", () => {
+    const html = renderOverview(
+      overview({ topLinks: [{ linkId: 1, slug: "<b>x</b>", scans: 5 }] }),
+      CONTEXT,
+      "q.example.com",
+    );
+    expect(html).not.toContain("<b>x</b>");
+    expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+  });
+});
+
 describe("stats page chrome and messages", () => {
-  it("shows the slug, the destination and the way back", () => {
+  it("shows the slug, the destination and the link's actions", () => {
     const header = renderLinkHeader(LINK, "q.example.com");
     expect(header).toContain('<span class="host">q.example.com/</span>menu');
     expect(header).toContain(
-      '<a href="https://example.com/spring?a=1&amp;b=2" rel="noopener noreferrer">',
+      '<a href="https://example.com/spring?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">',
     );
-    expect(header).toContain('href="/admin/?link=7"');
-
-    const shell = renderShell("q.example.com");
-    expect(shell).toContain("QR Redirector");
-    expect(shell).toContain('<a class="back" href="/admin/">Back to links</a>');
-    expect(shell).toContain(">Links</a>");
-    expect(shell).toContain(">New link</a>");
+    expect(header).toContain('data-action="edit"');
+    expect(header).toContain('data-action="clear"');
+    expect(renderOverviewHeader()).toContain("All links");
   });
 
   it("does not turn a non-http destination into a live link", () => {
@@ -395,19 +472,15 @@ describe("stats page chrome and messages", () => {
     expect(header).toContain("javascript:alert(1)");
   });
 
-  it("explains a missing link id", () => {
-    const html = renderMessage(MISSING_LINK_MESSAGE);
-    expect(html).toContain("No link selected");
-    expect(html).toContain('href="/admin/"');
-    expect(html).not.toContain('data-action="retry"');
-  });
-
   it("explains an unknown link", () => {
     const error = { status: 404, code: "not_found", message: "No such link." };
     expect(isNotFound(error)).toBe(true);
     expect(isNotFound({ status: 500, code: "internal_error" })).toBe(false);
     expect(isNotFound(new TypeError("Failed to fetch"))).toBe(false);
-    expect(renderMessage(notFoundMessage(42))).toContain("There is no link with id 42.");
+    const html = renderMessage(notFoundMessage(42));
+    expect(html).toContain("There is no link with id 42.");
+    expect(html).toContain('data-action="clear"');
+    expect(html).not.toContain('data-action="retry"');
   });
 
   it("explains API and network failures and offers a retry", () => {

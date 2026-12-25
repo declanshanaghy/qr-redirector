@@ -1,5 +1,4 @@
 import {
-  adminPaths,
   type DesignOptions,
   type Link,
   LOGO_MIME_TYPES,
@@ -125,8 +124,21 @@ function colorField(id: string, label: string, onPick: (color: string) => void):
   };
 }
 
+/** What the editor tells the panel that hosts it. */
+export interface EditorCallbacks {
+  /** The link and its design are stored. */
+  onSaved: (link: Link) => void;
+  /** The owner gave up on the form. */
+  onCancel: () => void;
+}
+
 /** The create/edit form with its live preview. `link` is null for a new link. */
-function buildEditor(root: HTMLElement, existing: Link | null, initial: EditableDesign): void {
+function buildEditor(
+  root: HTMLElement,
+  existing: Link | null,
+  initial: EditableDesign,
+  callbacks: EditorCallbacks,
+): void {
   let link = existing;
   let destination = existing?.destination ?? "";
   let destinationTouched = existing !== null;
@@ -155,7 +167,6 @@ function buildEditor(root: HTMLElement, existing: Link | null, initial: Editable
 
   // --- Link ---------------------------------------------------------------
 
-  const heading = h("h1");
   const destinationInput = h("input", {
     id: "dest",
     type: "url",
@@ -372,7 +383,8 @@ function buildEditor(root: HTMLElement, existing: Link | null, initial: Editable
   // --- Save ---------------------------------------------------------------
 
   const saveButton = h("button", { type: "submit", class: "button button-primary button-large" });
-  const cancel = h("a", { href: adminPaths.designer(), class: "button button-large" }, "Cancel");
+  const cancel = h("button", { type: "button", class: "button button-large" }, "Cancel");
+  cancel.addEventListener("click", () => callbacks.onCancel());
   const saveStatus = h("div", { class: "status", role: "status" });
 
   const setStatus = (text: string, failed = false) => {
@@ -395,9 +407,8 @@ function buildEditor(root: HTMLElement, existing: Link | null, initial: Editable
     try {
       if (link === null) {
         link = (await api.createLink({ destination: cleanDestination, slug: currentSlug() })).link;
-        // The link exists from here on: the page becomes its edit page, so a
-        // failed design save is retried against it instead of creating again.
-        history.replaceState(null, "", adminPaths.designer(link.id));
+        // The link exists from here on, so a failed design save is retried
+        // against it instead of creating again.
       } else if (link.destination !== cleanDestination) {
         link = (await api.updateLink(link.id, { destination: cleanDestination })).link;
       }
@@ -413,6 +424,7 @@ function buildEditor(root: HTMLElement, existing: Link | null, initial: Editable
         logo = reloaded.logo;
       }
       setStatus("Saved.");
+      callbacks.onSaved(link);
     } catch (error) {
       const code = error instanceof ApiError ? error.code : null;
       if (code === "slug_taken" || code === "invalid_slug" || code === "reserved_slug") {
@@ -433,7 +445,6 @@ function buildEditor(root: HTMLElement, existing: Link | null, initial: Editable
   const form = h(
     "form",
     { class: "form", novalidate: true },
-    heading,
     linkCard,
     patternCard,
     colourCard,
@@ -525,14 +536,6 @@ function buildEditor(root: HTMLElement, existing: Link | null, initial: Editable
 
   function update(): void {
     const editing = link !== null;
-    heading.textContent = editing ? "Edit link" : "New link";
-    document.title = `${heading.textContent}: QR Redirector`;
-    for (const item of document.querySelectorAll<HTMLElement>("[data-nav]")) {
-      const current = item.dataset.nav === (editing ? "links" : "new");
-      if (current) item.setAttribute("aria-current", "page");
-      else item.removeAttribute("aria-current");
-    }
-
     const destinationShown =
       destinationError ?? (destinationTouched ? destinationMessage(destination) : null);
     destinationProblem.textContent = destinationShown ?? "";
@@ -595,31 +598,42 @@ function buildEditor(root: HTMLElement, existing: Link | null, initial: Editable
     void refreshPreview();
   }
 
-  root.replaceChildren(h("div", { class: "page editor" }, form, aside));
+  root.replaceChildren(h("div", { class: "editor" }, form, aside));
   update();
 }
 
 /** Opens the editor: for a new link, or for an existing one loaded from the API. */
-export async function renderEditor(root: HTMLElement, linkId: number | null): Promise<void> {
+export async function renderEditor(
+  root: HTMLElement,
+  linkId: number | null,
+  callbacks: EditorCallbacks,
+): Promise<void> {
   if (linkId === null) {
-    buildEditor(root, null, deserializeDesign(null));
+    buildEditor(root, null, deserializeDesign(null), callbacks);
     return;
   }
-  root.replaceChildren(h("div", { class: "page" }, h("p", { class: "muted" }, "Loading link…")));
+  const loading = h("p", { class: "muted editor-note" }, "Loading link…");
+  root.replaceChildren(loading);
   try {
     const [{ link }, { design }] = await Promise.all([api.getLink(linkId), api.getDesign(linkId)]);
     // An undecodable logo would stall the QR renderer; open without it.
-    buildEditor(root, link, await drawableDesign(deserializeDesign(design)));
+    const initial = await drawableDesign(deserializeDesign(design));
+    // The panel may have moved on to another link while this one loaded.
+    if (!loading.isConnected) return;
+    buildEditor(root, link, initial, callbacks);
   } catch (error) {
+    if (!loading.isConnected) return;
+    const close = h("button", { type: "button", class: "button" }, "Close");
+    close.addEventListener("click", () => callbacks.onCancel());
     root.replaceChildren(
       h(
         "div",
-        { class: "page" },
+        { class: "editor" },
         h(
           "section",
-          { class: "card empty" },
+          { class: "card card-start" },
           h("p", { role: "alert" }, `Could not load the link: ${errorMessage(error)}`),
-          h("a", { href: adminPaths.designer(), class: "button" }, "Back to links"),
+          close,
         ),
       ),
     );

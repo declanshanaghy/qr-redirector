@@ -1,12 +1,13 @@
 import { env } from "cloudflare:test";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import {
   type LinkStats,
+  type OverviewResponse,
   STATS_DEFAULT_DAYS,
   STATS_MAX_DAYS,
   type StatsResponse,
 } from "../src/shared/contract";
-import { computeStats } from "../src/worker/api/stats";
+import { computeOverview, computeStats } from "../src/worker/api/stats";
 import { api, createLink, expectError, seedScans } from "./api-helpers";
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -235,5 +236,93 @@ describe("the stats route", () => {
 
   it("answers 404 for a link that does not exist", async () => {
     await expectError(await api("GET", "/api/links/999999/stats"), "not_found");
+  });
+});
+
+describe("stats over every link", () => {
+  // These numbers span every link, so the other tests' links must be gone.
+  beforeEach(async () => {
+    await env.DB.prepare("DELETE FROM links").run();
+  });
+
+  it("adds the links together and ranks them", async () => {
+    const menu = await createLink("https://example.com/", "menu");
+    const wifi = await createLink("https://example.com/", "wifi");
+    await createLink("https://example.com/", "unscanned");
+
+    await seedScans(menu, [
+      { at: TODAY + HOUR, country: "IE", device: "mobile", os: "ios", referrer: "t.co" },
+      { at: TODAY - DAY, country: "IE", device: "mobile", os: "ios" },
+      { at: TODAY - 2 * DAY, country: "US", device: "desktop", os: "macos" },
+      { at: TODAY + 2 * HOUR, country: "US", device: "other", os: "other", bot: true },
+      // Outside a 7-day window.
+      { at: TODAY - 40 * DAY, country: "FR" },
+    ]);
+    await seedScans(wifi, [
+      { at: NOW, country: "DE", device: "tablet", os: "android" },
+      { at: TODAY - 100 * DAY, country: "DE", bot: true },
+    ]);
+
+    const stats = await computeOverview(env, 7, true, NOW);
+    expect(stats).toMatchObject({
+      from: TODAY - 6 * DAY,
+      to: TODAY + DAY,
+      days: 7,
+      excludeBots: true,
+      totalScans: 4,
+      botScans: 1,
+      allTimeScans: 5,
+      lastScanAt: NOW,
+      linkCount: 3,
+      scannedLinks: 2,
+      topLinks: [
+        { linkId: menu.id, slug: "menu", scans: 3 },
+        { linkId: wifi.id, slug: "wifi", scans: 1 },
+      ],
+      countries: [
+        { key: "IE", scans: 2 },
+        { key: "DE", scans: 1 },
+        { key: "US", scans: 1 },
+      ],
+    });
+    expect(stats).not.toHaveProperty("linkId");
+    expect(stats.timeline).toHaveLength(7);
+    expect(stats.timeline.slice(-3)).toEqual([
+      { day: "2026-03-08", scans: 1 },
+      { day: "2026-03-09", scans: 1 },
+      { day: "2026-03-10", scans: 2 },
+    ]);
+
+    const withBots = await computeOverview(env, 7, false, NOW);
+    expect(withBots.totalScans).toBe(5);
+    expect(withBots.allTimeScans).toBe(7);
+    expect(withBots.topLinks[0]).toEqual({ linkId: menu.id, slug: "menu", scans: 4 });
+  });
+
+  it("answers GET /api/stats, zeroed when there is nothing", async () => {
+    const response = await api("GET", "/api/stats?days=7");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    const { stats } = await response.json<OverviewResponse>();
+    expect(stats).toMatchObject({
+      days: 7,
+      totalScans: 0,
+      allTimeScans: 0,
+      lastScanAt: null,
+      linkCount: 0,
+      scannedLinks: 0,
+      topLinks: [],
+    });
+    expect(stats.timeline).toHaveLength(7);
+  });
+
+  it("validates the query and the method like the per-link route", async () => {
+    await expectError(await api("GET", "/api/stats?days=0"), "bad_request", "days");
+    await expectError(
+      await api("GET", "/api/stats?excludeBots=maybe"),
+      "bad_request",
+      "excludeBots",
+    );
+    await expectError(await api("POST", "/api/stats"), "method_not_allowed");
   });
 });

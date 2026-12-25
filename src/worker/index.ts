@@ -1,4 +1,4 @@
-import { ADMIN_PREFIX, API_PREFIX } from "../shared/contract";
+import { ADMIN_PREFIX, API_PREFIX, adminPaths } from "../shared/contract";
 import { handleApi } from "./api/router";
 import { requireAccess } from "./auth";
 import { apiError } from "./http";
@@ -20,7 +20,15 @@ export default {
     if (isApi || isUnder(pathname, ADMIN_PREFIX)) {
       const denied = await requireAccess(request, env);
       if (denied) return denied;
-      if (!isApi) return env.ASSETS.fetch(request);
+      if (!isApi) {
+        // Stats are a view of the one admin page. This alias carries the same
+        // query string, so a saved stats link lands on the same link.
+        if (pathname === adminPaths.statsAlias()) {
+          const { origin, search } = new URL(request.url);
+          return Response.redirect(`${origin}${adminPaths.home()}${search}`, 302);
+        }
+        return env.ASSETS.fetch(request);
+      }
       try {
         return await handleApi(request, env, ctx);
       } catch (error) {
