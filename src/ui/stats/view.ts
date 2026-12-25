@@ -98,12 +98,14 @@ function windowLabel(days: number): string {
 // Headings and filters
 // ---------------------------------------------------------------------------
 
+const CLEAR_BUTTON = `<button type="button" class="button" data-action="clear" title="Clear the selection and show the stats for every link">Show all links</button>`;
+
 /** Heading over one link's stats: its short URL, its destination and its actions. */
 export function renderLinkHeader(link: Link, host: string): string {
   const destination = escapeHtml(link.destination);
   // Only a destination the contract accepts becomes a live link.
   const target = isValidDestination(link.destination)
-    ? `<a href="${destination}" target="_blank" rel="noopener noreferrer">${destination}</a>`
+    ? `<a href="${destination}" title="Open ${destination} in a new tab" target="_blank" rel="noopener noreferrer">${destination}</a>`
     : destination;
   return (
     `<div class="link-header">` +
@@ -111,8 +113,8 @@ export function renderLinkHeader(link: Link, host: string): string {
     `<h2 class="stats-title"><span class="host">${escapeHtml(host)}/</span>${escapeHtml(link.slug)}</h2>` +
     `<p class="goes-to"><span class="muted">Goes to</span> ${target}</p></div>` +
     `<div class="header-actions">` +
-    `<button type="button" class="button" data-action="edit">Edit link</button>` +
-    `<button type="button" class="button" data-action="clear">Show all links</button>` +
+    `<button type="button" class="button" data-action="edit" title="Change the destination or the design of this link">Edit link</button>` +
+    CLEAR_BUTTON +
     `</div></div>`
   );
 }
@@ -139,7 +141,7 @@ export function renderControls(state: ViewState): string {
   const buttons = presets
     .map(
       (days) =>
-        `<button type="button" class="seg" data-days="${days}" aria-pressed="${days === state.days}">` +
+        `<button type="button" class="seg" data-days="${days}" aria-pressed="${days === state.days}" title="Show the ${escapeHtml(windowLabel(days))}">` +
         `${escapeHtml(formatCount(days))} ${days === 1 ? "day" : "days"}</button>`,
     )
     .join("");
@@ -265,7 +267,7 @@ export function renderTimeline(stats: ScanStats): string {
     `<section class="card">${head}` +
     `<div class="scroll-box chart-box">${renderTimelineChart(series)}</div>` +
     `<p class="chart-readout" aria-hidden="true" data-default="Point at a bar to read its value.">Point at a bar to read its value.</p>` +
-    `<details class="chart-data"><summary>Show the numbers as a table</summary>` +
+    `<details class="chart-data"><summary title="List every bar's value">Show the numbers as a table</summary>` +
     `<div class="scroll-box table-box">${renderTimelineTable(series)}</div></details>` +
     `</section>`
   );
@@ -360,7 +362,7 @@ export function renderTopLinks(stats: OverviewStats, host: string): string {
     .map((row) => {
       const width = Math.max(0, Math.min(100, (row.scans / stats.totalScans) * 100)).toFixed(1);
       return (
-        `<tr><th scope="row"><button type="button" class="link-pick" data-link="${row.linkId}">` +
+        `<tr><th scope="row"><button type="button" class="link-pick" data-link="${row.linkId}" title="Show the stats for ${escapeHtml(host)}/${escapeHtml(row.slug)}">` +
         `<span class="muted">${escapeHtml(host)}/</span>${escapeHtml(row.slug)}</button></th>` +
         `<td class="num">${escapeHtml(formatCount(row.scans))}</td>` +
         `<td class="share"><span class="share-value">${formatShare(row.scans, stats.totalScans)}</span>` +
@@ -404,11 +406,9 @@ export interface Message {
 
 export function renderMessage(message: Message, tone: "info" | "error" = "info"): string {
   const retry = message.retry
-    ? `<button type="button" class="button" data-action="retry">Try again</button>`
+    ? `<button type="button" class="button" data-action="retry" title="Load the stats again">Try again</button>`
     : "";
-  const clear = message.clear
-    ? `<button type="button" class="button" data-action="clear">Show all links</button>`
-    : "";
+  const clear = message.clear ? CLEAR_BUTTON : "";
   const actions = retry || clear ? `<div class="message-actions">${retry}${clear}</div>` : "";
   return (
     `<section class="card message${tone === "error" ? " is-error" : ""}"${tone === "error" ? ' role="alert"' : ""}>` +

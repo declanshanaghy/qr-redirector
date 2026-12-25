@@ -40,14 +40,22 @@ const host = SHORT_LINK_HOST;
 const root = document.getElementById("app");
 if (!root) throw new Error("Missing #app element.");
 
-const newLink = h("button", { type: "button", class: "button button-primary" }, "New link");
+const newLink = h(
+  "button",
+  { type: "button", class: "button button-primary", title: "Create a link and its QR code" },
+  "New link",
+);
 const listBody = h("div", { class: "list-body" });
 const headerRegion = h("div", { id: "link-header" });
 const controlsRegion = h("div", { id: "controls" });
 const statsRegion = h("div", { id: "stats", "aria-live": "polite" });
 
 const panelTitle = h("h2", { id: "panel-title" });
-const panelClose = h("button", { type: "button", class: "button" }, "Close");
+const panelClose = h(
+  "button",
+  { type: "button", class: "button", title: "Close without saving" },
+  "Close",
+);
 const panelBody = h("div", { class: "panel-body" });
 const panel = h(
   "dialog",

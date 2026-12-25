@@ -2,6 +2,7 @@ import type { LinkSummary } from "../../shared/contract";
 import { api } from "../shared/api";
 import { errorMessage, h, show } from "./dom";
 import { savedDesignExport } from "./export";
+import { icon } from "./icons";
 import { downloadExport, drawableDesign } from "./render";
 import { shortLink } from "./slug";
 
@@ -34,8 +35,20 @@ function confirmDelete(link: LinkSummary): Promise<boolean> {
   return new Promise((resolve) => {
     let deleted = false;
     const problem = h("p", { class: "field-error", role: "alert", hidden: true });
-    const confirm = h("button", { type: "button", class: "button button-danger" }, "Delete link");
-    const cancel = h("button", { type: "button", class: "button" }, "Cancel");
+    const confirm = h(
+      "button",
+      {
+        type: "button",
+        class: "button button-danger",
+        title: `Delete ${shortLink(link.slug)} for good`,
+      },
+      "Delete link",
+    );
+    const cancel = h(
+      "button",
+      { type: "button", class: "button", title: "Keep the link" },
+      "Cancel",
+    );
     const dialog = h(
       "dialog",
       { class: "dialog", "aria-labelledby": "delete-title" },
@@ -97,22 +110,25 @@ function linkRow(link: LinkSummary, handlers: ListHandlers): HTMLElement {
     h("strong", {}, link.slug),
   );
   select.addEventListener("click", () => handlers.onSelect(link));
-  const edit = h("button", { type: "button", class: "text-button" }, "Edit");
+  const name = shortLink(link.slug);
+  const editLabel = `Edit ${name}`;
+  const edit = h(
+    "button",
+    { type: "button", class: "icon-button", title: editLabel, "aria-label": editLabel },
+    icon("edit"),
+  );
   edit.addEventListener("click", () => handlers.onEdit(link));
+  const downloadLabel = `Download the QR code for ${name} as a PNG`;
   const download = h(
     "button",
-    {
-      type: "button",
-      class: "text-button",
-      title: `Download the QR code for ${shortLink(link.slug)} as a PNG`,
-    },
-    "Download",
+    { type: "button", class: "icon-button", title: downloadLabel, "aria-label": downloadLabel },
+    icon("download"),
   );
   const downloadProblem = h("div", { class: "field-error row-error", role: "alert", hidden: true });
   download.addEventListener("click", async () => {
     download.disabled = true;
     download.setAttribute("aria-busy", "true");
-    download.textContent = "Preparing…";
+    download.title = `Preparing the QR code for ${name}…`;
     show(downloadProblem, false);
     try {
       await downloadCode(link);
@@ -120,12 +136,22 @@ function linkRow(link: LinkSummary, handlers: ListHandlers): HTMLElement {
       downloadProblem.textContent = `Could not download the code: ${errorMessage(error)}`;
       show(downloadProblem, true);
     } finally {
-      download.textContent = "Download";
+      download.title = downloadLabel;
       download.removeAttribute("aria-busy");
       download.disabled = false;
     }
   });
-  const remove = h("button", { type: "button", class: "text-button text-danger" }, "Delete");
+  const removeLabel = `Delete ${name}`;
+  const remove = h(
+    "button",
+    {
+      type: "button",
+      class: "icon-button icon-danger",
+      title: removeLabel,
+      "aria-label": removeLabel,
+    },
+    icon("delete"),
+  );
   remove.addEventListener("click", async () => {
     if (await confirmDelete(link)) handlers.onDeleted(link);
   });
@@ -138,7 +164,12 @@ function linkRow(link: LinkSummary, handlers: ListHandlers): HTMLElement {
       { "data-label": "Destination", class: "destination" },
       h(
         "a",
-        { href: link.destination, title: link.destination, target: "_blank", rel: "noreferrer" },
+        {
+          href: link.destination,
+          title: `Open ${link.destination} in a new tab`,
+          target: "_blank",
+          rel: "noreferrer",
+        },
         link.destination,
       ),
     ),
@@ -169,7 +200,11 @@ export function createList(body: HTMLElement, handlers: ListHandlers): LinkList 
   return {
     showLoading: () => body.replaceChildren(h("p", { class: "muted" }, "Loading links…")),
     showError: (error) => {
-      const retry = h("button", { type: "button", class: "button" }, "Try again");
+      const retry = h(
+        "button",
+        { type: "button", class: "button", title: "Load the links again" },
+        "Try again",
+      );
       retry.addEventListener("click", () => handlers.onRetry());
       body.replaceChildren(
         h(
@@ -182,7 +217,15 @@ export function createList(body: HTMLElement, handlers: ListHandlers): LinkList 
     },
     showLinks: (links) => {
       if (links.length === 0) {
-        const create = h("button", { type: "button", class: "button button-primary" }, "New link");
+        const create = h(
+          "button",
+          {
+            type: "button",
+            class: "button button-primary",
+            title: "Create a link and its QR code",
+          },
+          "New link",
+        );
         create.addEventListener("click", () => handlers.onNew());
         body.replaceChildren(
           h(

@@ -77,7 +77,11 @@ function segmented<T extends string>(
   onPick: (value: T) => void,
 ): Segmented<T> {
   const buttons = choices.map((choice) => {
-    const button = h("button", { type: "button", class: "segment" }, choice.label);
+    const button = h(
+      "button",
+      { type: "button", class: "segment", title: `${label}: ${choice.label}` },
+      choice.label,
+    );
     button.addEventListener("click", () => onPick(choice.value));
     return { value: choice.value, button };
   });
@@ -201,7 +205,11 @@ function buildEditor(
     },
   );
   const slugReadout = h("strong");
-  const regenerate = h("button", { type: "button", class: "button" }, "Regenerate");
+  const regenerate = h(
+    "button",
+    { type: "button", class: "button", title: "Draw another random slug" },
+    "Regenerate",
+  );
   regenerate.addEventListener("click", () => {
     generatedSlug = randomSlug();
     slugError = null;
@@ -383,7 +391,11 @@ function buildEditor(
   // --- Save ---------------------------------------------------------------
 
   const saveButton = h("button", { type: "submit", class: "button button-primary button-large" });
-  const cancel = h("button", { type: "button", class: "button button-large" }, "Cancel");
+  const cancel = h(
+    "button",
+    { type: "button", class: "button button-large", title: "Close without saving" },
+    "Cancel",
+  );
   cancel.addEventListener("click", () => callbacks.onCancel());
   const saveStatus = h("div", { class: "status", role: "status" });
 
@@ -463,8 +475,20 @@ function buildEditor(
   const previewNote = h("div", { class: "hint", hidden: true });
   const eccValue = h("span", { class: "meta-value" });
   const contrastValue = h("span", { class: "meta-value" });
-  const exportSvg = h("button", { type: "button", class: "button" }, "Export SVG");
-  const exportPng = h("button", { type: "button", class: "button" }, "Export PNG");
+  const exportSvg = h(
+    "button",
+    {
+      type: "button",
+      class: "button",
+      title: "Download this code as an SVG, for print at any size",
+    },
+    "Export SVG",
+  );
+  const exportPng = h(
+    "button",
+    { type: "button", class: "button", title: "Download this code as a print-sized PNG" },
+    "Export PNG",
+  );
   const exportStatus = h("div", { class: "field-error", role: "alert", hidden: true });
   const footnote = h("div", { class: "footnote" });
 
@@ -569,6 +593,9 @@ function buildEditor(
     show(contrastWarning, isLowContrast(contrast));
 
     logoButton.textContent = logo ? "Remove logo" : "Upload logo";
+    logoButton.title = logo
+      ? "Take the logo out of the code"
+      : "Choose an image for the centre of the code";
     logoText.textContent = logo ? logoNote(logo, logoName) : LOGO_HINT;
     logoProblem.textContent = logoError ?? "";
     show(logoProblem, logoError !== null);
@@ -582,6 +609,9 @@ function buildEditor(
     if (captionInput.value !== design.frame.caption) captionInput.value = design.frame.caption;
 
     saveButton.textContent = editing ? "Save changes" : "Save link";
+    saveButton.title = editing
+      ? "Save the link and its design, then go back to the list"
+      : "Create the link, then go back to the list";
     saveButton.disabled = saving;
 
     const canPreview = previewable();
@@ -623,7 +653,11 @@ export async function renderEditor(
     buildEditor(root, link, initial, callbacks);
   } catch (error) {
     if (!loading.isConnected) return;
-    const close = h("button", { type: "button", class: "button" }, "Close");
+    const close = h(
+      "button",
+      { type: "button", class: "button", title: "Close the panel" },
+      "Close",
+    );
     close.addEventListener("click", () => callbacks.onCancel());
     root.replaceChildren(
       h(

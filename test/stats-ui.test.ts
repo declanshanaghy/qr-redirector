@@ -407,7 +407,7 @@ describe("stats for every link", () => {
   it("lists the most scanned links as buttons that select them", () => {
     const html = renderOverview(overview(), CONTEXT, "q.example.com");
     expect(html).toContain(
-      '<button type="button" class="link-pick" data-link="7"><span class="muted">q.example.com/</span>menu</button>',
+      '<button type="button" class="link-pick" data-link="7" title="Show the stats for q.example.com/menu"><span class="muted">q.example.com/</span>menu</button>',
     );
     expect(html).toContain('data-link="9"');
     expect(html).toContain("81%");
@@ -456,7 +456,7 @@ describe("stats page chrome and messages", () => {
     const header = renderLinkHeader(LINK, "q.example.com");
     expect(header).toContain('<span class="host">q.example.com/</span>menu');
     expect(header).toContain(
-      '<a href="https://example.com/spring?a=1&amp;b=2" target="_blank" rel="noopener noreferrer">',
+      '<a href="https://example.com/spring?a=1&amp;b=2" title="Open https://example.com/spring?a=1&amp;b=2 in a new tab" target="_blank" rel="noopener noreferrer">',
     );
     expect(header).toContain('data-action="edit"');
     expect(header).toContain('data-action="clear"');

@@ -587,29 +587,49 @@ p {
   text-align: right;
 }
 
-.text-button {
+/* An action shown as an icon alone; its name is its tooltip and aria-label. */
+.icon-button {
+  width: 44px;
+  height: 44px;
+  padding: 0;
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 8px;
-  font-size: 14px;
-  font-weight: 500;
+  justify-content: center;
+  vertical-align: middle;
   color: var(--accent);
-  text-decoration: none;
   background: none;
   border: 0;
   border-radius: var(--control-radius);
+}
+
+.icon-button:hover {
+  color: var(--accent-strong);
+  background: var(--track);
+}
+
+.icon-button .icon {
+  display: flex;
+}
+
+.icon-button[aria-busy="true"] .icon {
+  animation: busy 900ms ease-in-out infinite alternate;
+}
+
+@keyframes busy {
+  to {
+    opacity: 0.3;
+  }
+}
+
+.icon-danger,
+.icon-danger:hover {
+  color: var(--danger);
 }
 
 /* A problem with one row's action, under its actions and free to wrap. */
 .row-error {
   padding: 0 8px 4px;
   white-space: normal;
-}
-
-.text-danger,
-.text-danger:hover {
-  color: var(--danger);
 }
 
 .dialog {
@@ -1195,8 +1215,9 @@ p {
     max-width: none;
   }
 
-  .row-actions .text-button:first-child {
-    padding-left: 0;
+  /* Lines the first icon's drawing up with the text above it. */
+  .row-actions .icon-button:first-child {
+    margin-left: -12px;
   }
 
   .row-actions {
@@ -1215,5 +1236,10 @@ p {
 
   .panel[open] {
     animation: none;
+  }
+
+  .icon-button[aria-busy="true"] .icon {
+    animation: none;
+    opacity: 0.5;
   }
 }
